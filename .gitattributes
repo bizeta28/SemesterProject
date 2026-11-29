@@ -1,0 +1,2 @@
+# Raw data is stored byte-for-byte as received (no line-ending conversion)
+data/raw/** -text

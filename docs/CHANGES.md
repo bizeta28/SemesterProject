@@ -3,6 +3,22 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-11-29 · no spec (data prep) · MeteoSwiss climate data and weather prep
+- **Changed:** added unmodified MeteoSwiss SIA 2028 future-climate files for
+  SMA (Zurich), LUG (Lugano), PUY (Lausanne), 2020–2049 RCP8.5, DRY + 1-in-10
+  warm summer, to `data/raw/meteoswiss/` (CC BY 4.0, README with structure).
+  `src/prep.py`: `load_meteoswiss()`, `write_solar_irradiation()` (horizontal
+  GHI in kW/m², one solar energy carrier per site because ehubx keys
+  irradiation by stage and carrier, not hub), `write_hp_source_temperature()`
+  (ambient air as heat-pump `temp_heat_in`, K). Model time t = 1..8760 is UTC
+  from 1 Jan 00:00; local time only in plots/reports.
+- **Tested:** `pytest tests/test_prep.py` (8 passed); generated files read back
+  with ehubx's own `csv_parser.parse`.
+- **Open issues:** raw time reference is undocumented (UTC inferred from a
+  radiation-geometry check). Every other profile (occupancy, demand, workload,
+  tariffs) must be converted to UTC before it enters a case. No case uses the
+  files yet.
+
 ## 2026-11-27 · no spec · run settings in main.py, scenarios
 - **Changed:** removed `case.yaml`; objective, solver and LP writing are now set
   in `src/main.py` as in the ehubX docs (LP writing on). Added `src/scenarios.py`

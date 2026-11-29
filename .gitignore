@@ -1,5 +1,6 @@
 # Generated results: never committed (copy hand-picked ones to results_examples/)
 cases/*/results/
+figures/
 *.lp
 *.log
 gurobi.log

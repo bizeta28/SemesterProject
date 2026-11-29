@@ -29,7 +29,7 @@ SemesterProject/
     scenarios.py      named changes applied to a case after parsing
     prep.py           data/raw -> ehubx CSVs
     kpis.py           KPIs from a results folder
-    plotting.py       figures from results
+    plotting.py       figures of inputs (figures/) and results
   tests/              fast checks, no solver licence needed
   notebooks/          exploration only; nothing the results depend on
   docs/

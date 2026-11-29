@@ -10,7 +10,7 @@ import prep  # noqa: E402
 
 
 def test_plot_weather(tmp_path):
-    plotting.plot_weather(out=tmp_path)
+    plotting.main(out=tmp_path)
     names = sorted(p.name for p in tmp_path.glob("*.png"))
     v = prep.BASE_VARIANT
     assert names == sorted(

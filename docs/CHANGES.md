@@ -3,6 +3,17 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-11-29 · no spec · weather input figures
+- **Changed:** `src/plotting.py` now covers input figures too, structured like
+  the ABB case study script: SETTINGS block (variant, output folder, one
+  `PLOT_*` switch per figure, save/show/DPI), Empa theme colours, one function
+  per figure, `main()`. `python src/plotting.py` writes three PNGs (daily air
+  temperature, daily GHI, mean January/July day in local time) for SMA, LUG,
+  PUY to `figures/` (git-ignored).
+- **Tested:** `pytest tests/test_prep.py tests/test_plotting.py` (9 passed);
+  ran the script for the DRY and warm-summer variants and checked the figures.
+- **Open issues:** none.
+
 ## 2026-11-29 · no spec (data prep) · MeteoSwiss climate data and weather prep
 - **Changed:** added unmodified MeteoSwiss SIA 2028 future-climate files for
   SMA (Zurich), LUG (Lugano), PUY (Lausanne), 2020–2049 RCP8.5, DRY + 1-in-10

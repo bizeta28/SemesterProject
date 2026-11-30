@@ -3,6 +3,17 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-11-30 · no spec · ordered figure folders
+- **Changed:** `src/plotting.py` writes into one tree under `figures/`
+  ordered by stage: `00_style/` (palette), `01_inputs/<topic>/<variant>/`
+  (weather now `01_inputs/weather/<variant>/{air_temperature,ghi,mean_days}.png`),
+  `02_results/<case>/<scenario>/` (for result figures, cleared before each
+  rerun via `figure_dir(..., clear=True)`), `03_report/` (hand-picked, never
+  touched by the script). Variant/scenario are folder names, not file suffixes.
+- **Tested:** `pytest tests/test_prep.py tests/test_plotting.py
+  tests/test_empa_colors.py`; ran `python src/plotting.py`.
+- **Open issues:** old flat `figures/*.png` files are not deleted; remove them by hand.
+
 ## 2026-11-30 · no spec · Empa colour scheme for all figures
 - **Changed:** new `src/empa_colors.py`: anchors from the Empa PowerPoint
   themes, derived colours in OKLab. Scenario = hue (S1 blue #0688CD, S2 teal

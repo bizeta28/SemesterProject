@@ -15,11 +15,20 @@ import prep  # noqa: E402
 def test_plot_all(tmp_path, monkeypatch, encoding):
     monkeypatch.setattr(plotting, "SITE_ENCODING", encoding)
     plotting.main(out=tmp_path)
-    names = sorted(p.name for p in tmp_path.glob("*.png"))
+    names = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.png"))
     v = prep.BASE_VARIANT
-    expected = [f"weather_{k}_{v}.png" for k in ("air_temperature", "ghi", "mean_days")]
-    expected += ["palette_colormaps.png", "palette_semantic.png"]
+    expected = [f"01_inputs/weather/{v}/{k}.png" for k in ("air_temperature", "ghi", "mean_days")]
+    expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
     assert names == sorted(expected)
+    assert (tmp_path / "03_report").is_dir()
+
+
+def test_figure_dir_clear(tmp_path):
+    d = plotting.figure_dir(tmp_path, "02_results", "case", "S1")
+    (d / "old.png").write_bytes(b"")
+    (d / "notes.txt").write_text("keep")
+    plotting.figure_dir(tmp_path, "02_results", "case", "S1", clear=True)
+    assert not (d / "old.png").exists() and (d / "notes.txt").exists()
 
 
 def test_unknown_encoding(monkeypatch):

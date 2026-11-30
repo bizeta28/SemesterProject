@@ -28,8 +28,13 @@ import prep
 #    Climate variant: a MeteoSwiss file suffix in data/raw/meteoswiss/
 #      "2035_RCP85_DRY"               base case (2020–2049, typical year)
 #      "2035_RCP85_1in10-warmsummer"  warm-summer sensitivity
-#    Figures go to OUTPUT_FOLDER (git-ignored). Copy final ones into the
-#    report; generated figures are never committed.
+#    Figures go to OUTPUT_FOLDER (git-ignored), one tree ordered by stage:
+#      00_style/                          palette overview
+#      01_inputs/<topic>/<variant>/       inputs, e.g. weather/2035_RCP85_DRY/
+#      02_results/<case>/<scenario>/      results (cleared before each rerun)
+#      03_report/                         hand-picked final figures, never
+#                                         written or cleared by this script
+#    Generated figures are never committed.
 # =====================================================================
 
 VARIANT = prep.BASE_VARIANT
@@ -140,6 +145,21 @@ def _site_legend(fig, colors: dict) -> None:
     ]
     fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False,
                bbox_to_anchor=(0.5, 0.995))
+
+
+def figure_dir(out: Path, *parts: str, clear: bool = False) -> Path:
+    """Folder OUTPUT_FOLDER/<parts...>, created if missing.
+
+    clear=True deletes the PNGs already in it (not in subfolders), so a rerun
+    leaves no figure from an older run. Meant for 02_results/<case>/<scenario>;
+    never used on 03_report.
+    """
+    d = Path(out).joinpath(*parts)
+    d.mkdir(parents=True, exist_ok=True)
+    if clear:
+        for f in d.glob("*.png"):
+            f.unlink()
+    return d
 
 
 def _finish(fig, out: Path, name: str, footnote: str | None = None,
@@ -265,7 +285,7 @@ def plot_air_temperature(data: dict, variant: str, out: Path) -> None:
     ax.set_ylabel("Air temperature [°C]")
     _fmt_annual_ax(ax)
     _site_legend(fig, ec.SITE)
-    _finish(fig, out, f"weather_air_temperature_{variant}", _footnote(variant))
+    _finish(fig, out, "air_temperature", _footnote(variant))
 
 
 # =====================================================================
@@ -288,7 +308,7 @@ def plot_ghi(data: dict, variant: str, out: Path) -> None:
     ax.set_ylim(bottom=0)
     _fmt_annual_ax(ax)
     _site_legend(fig, ec.SITE)
-    _finish(fig, out, f"weather_ghi_{variant}", _footnote(variant))
+    _finish(fig, out, "ghi", _footnote(variant))
 
 
 # =====================================================================
@@ -322,7 +342,7 @@ def plot_mean_days(data: dict, variant: str, out: Path) -> None:
     for ax in axes[1]:
         ax.set_ylim(0, ymax)
     _site_legend(fig, ec.SITE)
-    _finish(fig, out, f"weather_mean_days_{variant}", _footnote(variant))
+    _finish(fig, out, "mean_days", _footnote(variant))
 
 
 # =====================================================================
@@ -342,16 +362,19 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     print(f"{'=' * 60}\n")
 
     data = load_weather_local(variant)
+    style_dir = figure_dir(out, "00_style")
+    weather_dir = figure_dir(out, "01_inputs", "weather", variant)
+    figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
         if PLOT_PALETTE:
-            plot_palette(out)
+            plot_palette(style_dir)
         if PLOT_AIR_TEMPERATURE:
-            plot_air_temperature(data, variant, out)
+            plot_air_temperature(data, variant, weather_dir)
         if PLOT_GHI:
-            plot_ghi(data, variant, out)
+            plot_ghi(data, variant, weather_dir)
         if PLOT_MEAN_DAYS:
-            plot_mean_days(data, variant, out)
+            plot_mean_days(data, variant, weather_dir)
 
     print("\nAll done.")
 

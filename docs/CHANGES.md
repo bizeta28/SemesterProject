@@ -7,8 +7,9 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Changed:** new `src/empa_colors.py`: anchors from the Empa PowerPoint
   themes, derived colours in OKLab. Scenario = hue (S1 blue #0688CD, S2 teal
   #029677, S3 Empa red #BE0000), site = lightness (Zurich dark, Lausanne
-  medium, Lugano light) via `scenario_site_color()`; `SITE` for site-only
-  figures; `CARRIER` for energy carriers; `QUAL`/`QUAL_PAIRED` for other
+  medium, Lugano light) via `scenario_site_color()`; `SITE` (Empa violet,
+  same lightness steps) for inputs that are identical in all scenarios, so
+  they do not borrow a scenario hue; `CARRIER` for energy carriers; `QUAL`/`QUAL_PAIRED` for other
   categories; colormaps `empa_<hue>`, `empa_heat`, `empa_cool`, `empa_div`,
   `empa_div_cvd` (+ `_r`), registered with `register()`; matplotlib `STYLE`.
   `src/plotting.py` uses it. New setting `SITE_ENCODING`: `"extremes"`
@@ -22,7 +23,8 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   inspected all figures in both modes.
 - **Open issues:** the light (Lugano) shades of the three scenarios are close
   to each other; sites and carriers share hues, so never mix site/scenario
-  colours with carrier colours in one figure. In "labels" mode, labels of lines
+  colours with carrier colours in one figure (violet is also the IT-load
+  carrier colour). In "labels" mode, labels of lines
   that end at the same value (GHI at night) are stacked but not clearly
   attributable; use "extremes" there. `tests/test_main.py` needs ehubx
   installed (not run in the cloud).

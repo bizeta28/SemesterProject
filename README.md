@@ -29,7 +29,7 @@ SemesterProject/
     scenarios.py      named changes applied to a case after parsing
     prep.py           data/raw -> ehubx CSVs
     kpis.py           KPIs from a results folder
-    plotting.py       figures of inputs (figures/) and results
+    plotting.py       figures -> figures/00_style, 01_inputs, 02_results, 03_report
     empa_colors.py    colour scheme, colormaps and style for all figures
   tests/              fast checks, no solver licence needed
   notebooks/          exploration only; nothing the results depend on

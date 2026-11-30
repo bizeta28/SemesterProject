@@ -3,6 +3,32 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-11-30 · no spec · Empa colour scheme for all figures
+- **Changed:** new `src/empa_colors.py`: anchors from the Empa PowerPoint
+  themes, derived colours in OKLab. Scenario = hue (S1 blue #0688CD, S2 teal
+  #029677, S3 Empa red #BE0000), site = lightness (Zurich dark, Lausanne
+  medium, Lugano light) via `scenario_site_color()`; `SITE` (Empa violet,
+  same lightness steps) for inputs that are identical in all scenarios, so
+  they do not borrow a scenario hue; `CARRIER` for energy carriers; `QUAL`/`QUAL_PAIRED` for other
+  categories; colormaps `empa_<hue>`, `empa_heat`, `empa_cool`, `empa_div`,
+  `empa_div_cvd` (+ `_r`), registered with `register()`; matplotlib `STYLE`.
+  `src/plotting.py` uses it. New setting `SITE_ENCODING`: `"extremes"`
+  (default; marker at each line's max/min, Zurich filled, Lausanne ring, Lugano
+  half-filled, legend) or `"labels"` (site name at the line end, no legend).
+  New figures `palette_colormaps.png`, `palette_semantic.png` document the scheme.
+- **Tested:** `pytest tests/test_prep.py tests/test_plotting.py
+  tests/test_empa_colors.py` (24 passed: ramp lightness monotonic, diverging
+  arms symmetric, scenario x site lightness order, both site encodings);
+  colour-blind simulation of the scenario trio (worst pair dE 12.5, OKLab);
+  inspected all figures in both modes.
+- **Open issues:** the light (Lugano) shades of the three scenarios are close
+  to each other; sites and carriers share hues, so never mix site/scenario
+  colours with carrier colours in one figure (violet is also the IT-load
+  carrier colour). In "labels" mode, labels of lines
+  that end at the same value (GHI at night) are stacked but not clearly
+  attributable; use "extremes" there. `tests/test_main.py` needs ehubx
+  installed (not run in the cloud).
+
 ## 2026-11-29 · no spec · weather input figures
 - **Changed:** `src/plotting.py` now covers input figures too, structured like
   the ABB case study script: SETTINGS block (variant, output folder, one

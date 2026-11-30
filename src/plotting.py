@@ -2,6 +2,7 @@
 # plotting.py
 # Figures of model inputs (and later results).
 # Reads the prepared inputs via src/prep.py — no model run needed.
+# Colours, colormaps and style come from src/empa_colors.py.
 #
 # Run from the repository root:   python src/plotting.py
 # Choose what to plot in the SETTINGS block below.
@@ -9,14 +10,17 @@
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 import matplotlib
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
-from matplotlib import font_manager
+from matplotlib.lines import Line2D
 
+import empa_colors as ec
 import prep
 
 # =====================================================================
@@ -32,65 +36,27 @@ VARIANT = prep.BASE_VARIANT
 OUTPUT_FOLDER = prep.REPO_ROOT / "figures"
 
 # Which plots to generate (set to False to skip)
+PLOT_PALETTE = True  # colour scheme overview (colormaps, scenario x site)
 PLOT_AIR_TEMPERATURE = True
 PLOT_GHI = True
 PLOT_MEAN_DAYS = True
+
+# How sites are told apart in line plots, besides lightness:
+#   "extremes"  marker at each line's max and min (filled / ring / half), legend
+#   "labels"    no markers, site name at the end of each line, no legend
+SITE_ENCODING = "extremes"
 
 SAVE_FIGURES = True  # save PNGs to OUTPUT_FOLDER
 SHOW_FIGURES = False  # open a window per figure (blocks until closed)
 DPI = 300  # resolution for saved figures
 ROLL_DAYS = 7  # centred rolling mean for the annual plots [days]
+MARKER_SIZE = 7
 
-# =====================================================================
-# Colour palette: Empa theme (ThemeEmpa2.thmx, colour scheme "Empa")
-# =====================================================================
-EMPA = {
-    "red": "#BE0000",  # accent 1
-    "navy": "#03324C",  # accent 2
-    "green": "#47645A",  # accent 3
-    "violet": "#525686",  # accent 4
-    "blue": "#5088B2",  # accent 5
-    "grey": "#959595",  # accent 6
-    "text": "#000000",  # dark 1
-    "light_grey": "#E7E6E6",  # light 2
-}
-
-# One colour per site, the same in every figure. Navy/red/blue: of the Empa
-# accents, the three that stay furthest apart, also for colour-blind readers
-# (CVD simulation: worst pair dE 14.7; normal vision worst pair dE 30).
-C = {
-    "Zurich": EMPA["navy"],
-    "Lugano": EMPA["red"],
-    "Lausanne": EMPA["blue"],
-    "grid": EMPA["light_grey"],
-    "axis": EMPA["grey"],
-}
-
-# Empa theme font is Calibri; fall back to matplotlib's default where it is
-# not installed (e.g. Linux), without a warning per text element.
-_FONTS = {f.name for f in font_manager.fontManager.ttflist}
-FONT = "Calibri" if "Calibri" in _FONTS else "DejaVu Sans"
-
-STYLE = {
-    "font.family": FONT,
-    "font.size": 10,
-    "axes.edgecolor": C["axis"],
-    "axes.labelcolor": EMPA["text"],
-    "xtick.color": EMPA["text"],
-    "ytick.color": EMPA["text"],
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-    "lines.linewidth": 1.6,
-}
+ec.register()  # colormaps usable by name, e.g. cmap="empa_heat"
 
 # =====================================================================
 # GENERAL HELPERS
 # =====================================================================
-
-
-def _site_label(site: str) -> str:
-    """Legend label, e.g. 'Zurich (SMA)'."""
-    return f"{site} ({prep.SITE_STATIONS[site]})"
 
 
 def _footnote(variant: str) -> str:
@@ -102,9 +68,14 @@ def _footnote(variant: str) -> str:
     )
 
 
+def _site_label(site: str) -> str:
+    """Legend label, e.g. 'Zurich (SMA)'."""
+    return f"{site} ({prep.SITE_STATIONS[site]})"
+
+
 def _fmt_ax(ax) -> None:
-    """Common look: horizontal grid only, no top/right spines."""
-    ax.grid(axis="y", color=C["grid"], linewidth=0.6, zorder=0)
+    """Common look: horizontal grid only, no tick marks."""
+    ax.grid(axis="y", color=ec.GRID, linewidth=0.6, zorder=0)
     ax.tick_params(length=0)
 
 
@@ -117,15 +88,73 @@ def _fmt_annual_ax(ax) -> None:
     _fmt_ax(ax)
 
 
-def _finish(fig, legend_ax, variant: str, out: Path, name: str) -> None:
-    """Shared legend on top, footnote at the bottom, then save / show / close."""
-    handles, labels = legend_ax.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, 0.995))
-    fig.text(0.01, 0.005, _footnote(variant), fontsize=7, color=C["axis"])
-    fig.tight_layout(rect=(0, 0.05, 1, 0.93))
+def _plot_site_line(ax, x, y, site: str, color: str) -> None:
+    """One line per site, identified according to SITE_ENCODING.
+
+    "extremes": marker at the max and the min of the line (Zurich filled,
+                Lausanne ring, Lugano half-filled). An extreme reached at
+                several points (GHI = 0 at night) gets no marker.
+    "labels":   site name at the right end of the line.
+    """
+    x, y = np.asarray(x), np.asarray(y)
+    ax.plot(x, y, color=color, zorder=2)
+    if SITE_ENCODING == "extremes":
+        for i in (int(np.nanargmax(y)), int(np.nanargmin(y))):
+            # skip an extreme the line reaches more than once (e.g. GHI = 0 all night)
+            if np.sum(np.isclose(y, y[i])) > 1:
+                continue
+            ax.plot(x[i], y[i], marker="o", ms=MARKER_SIZE, color=color, mec=color,
+                    mew=1.3, zorder=3, clip_on=False, **ec.SITE_MARKER[site])
+    elif SITE_ENCODING == "labels":
+        # placed in _place_labels() once all lines are drawn (avoids overlaps)
+        ax._site_labels = getattr(ax, "_site_labels", []) + [(site, x[-1], y[-1], color)]
+    else:
+        raise ValueError(f"SITE_ENCODING must be 'extremes' or 'labels', not {SITE_ENCODING!r}")
+
+
+def _place_labels(ax, min_gap: float = 0.07) -> None:
+    """Write the "labels"-mode site names at the line ends, pushed apart so
+    they are at least min_gap (fraction of the y range) from each other."""
+    labels = sorted(getattr(ax, "_site_labels", []), key=lambda t: t[2])
+    if not labels:
+        return
+    lo, hi = ax.get_ylim()
+    gap = min_gap * (hi - lo)
+    ys = [y for _, _, y, _ in labels]
+    for i in range(1, len(ys)):  # push upwards where too close
+        ys[i] = max(ys[i], ys[i - 1] + gap)
+    for (site, x, _, color), y in zip(labels, ys):
+        ax.annotate(site, (x, y), xytext=(4, 0), textcoords="offset points",
+                    color=color, va="center", fontweight="bold", annotation_clip=False)
+    ax._site_labels = []
+
+
+def _site_legend(fig, colors: dict) -> None:
+    """Legend for site lines in "extremes" mode (nothing in "labels" mode)."""
+    if SITE_ENCODING != "extremes":
+        return
+    handles = [
+        Line2D([], [], color=c, marker="o", ms=MARKER_SIZE, mec=c, mew=1.3,
+               label=_site_label(site), **ec.SITE_MARKER[site])
+        for site, c in colors.items()
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False,
+               bbox_to_anchor=(0.5, 0.995))
+
+
+def _finish(fig, out: Path, name: str, footnote: str | None = None,
+            top: float = 0.93) -> None:
+    """Footnote at the bottom, then save / show / close.
+
+    top: upper edge of the axes area (room for the figure legend).
+    """
+    for ax in fig.axes:
+        _place_labels(ax)
+    if footnote:
+        fig.text(0.01, 0.005, footnote, fontsize=7, color=ec.TEXT_LIGHT)
+    fig.tight_layout(rect=(0, 0.05 if footnote else 0, 1, top))
     if SAVE_FIGURES:
-        path = Path(out) / f"{name}_{variant}.png"
+        path = Path(out) / f"{name}.png"
         fig.savefig(path, dpi=DPI)
         print(f"  Saved → {path}")
     if SHOW_FIGURES:
@@ -160,6 +189,66 @@ def _daily_rolling(series: pd.Series, how: str) -> pd.Series:
 
 
 # =====================================================================
+# FIGURE 0 — Colour scheme overview
+# =====================================================================
+
+
+def plot_palette(out: Path) -> None:
+    print("Plotting: Colour scheme …")
+    # (a) colormaps with their lightness profile
+    rows = [n for n in ec.CMAPS if not n.endswith("_r")]
+    fig, axes = plt.subplots(len(rows), 2, figsize=(11, 1.0 * len(rows)),
+                             gridspec_kw={"width_ratios": [1.6, 1]})
+    for name, (a, b) in zip(rows, axes):
+        cmap = ec.CMAPS[name]
+        discrete = hasattr(cmap, "colors")
+        n = cmap.N if discrete else 256
+        a.imshow(np.arange(n)[None, :] if discrete else np.linspace(0, 1, n)[None, :],
+                 aspect="auto", cmap=cmap, interpolation="nearest")
+        a.set_axis_off()
+        a.text(-0.01, 0.5, name, transform=a.transAxes, ha="right", va="center")
+        cols = cmap.colors if discrete else [matplotlib.colors.to_hex(cmap(t))
+                                             for t in np.linspace(0, 1, 96)]
+        L = [ec.cielab_L(c) for c in cols]
+        b.scatter(np.arange(len(L)), L, c=cols, s=12 if not discrete else 40)
+        b.set_ylim(0, 100)
+        b.set_xticks([])
+        b.set_ylabel("L*")
+        _fmt_ax(b)
+    fig.suptitle("Empa colormaps and their lightness (L*)", fontweight="bold")
+    _finish(fig, out, "palette_colormaps", top=0.97)
+
+    # (b) scenario x site grid, sites-only colours, energy carriers
+    fig, ax = plt.subplots(figsize=(11, 5))
+    ax.set_axis_off()
+
+    def swatch(x, y, c, text):
+        ax.add_patch(plt.Rectangle((x, y), 1.0, 0.8, color=c))
+        ax.text(x + 0.5, y + 0.4, text, ha="center", va="center", fontsize=7.5,
+                color="white" if ec.cielab_L(c) < 55 else "black")
+
+    for j, sc in enumerate(ec.SCENARIO):
+        ax.text(j * 1.1 + 0.5, 3.35, "\n".join(textwrap.wrap(ec.SCENARIO_LABEL[sc], 12)),
+                ha="center", va="bottom", fontsize=7.5)
+        for i, site in enumerate(ec.SITES):
+            c = ec.scenario_site_color(sc, site)
+            swatch(j * 1.1, 2.4 - i * 0.9, c, c.upper())
+        swatch(j * 1.1, -0.5, ec.SCENARIO[sc], f"{sc} {ec.SCENARIO[sc]}")
+    for i, site in enumerate(ec.SITES):
+        ax.text(-0.1, 2.8 - i * 0.9, site, ha="right", va="center")
+        swatch(4.0, 2.4 - i * 0.9, ec.SITE[site], f"{site}\n{ec.SITE[site].upper()}")
+    ax.text(-0.1, -0.1, "scenario", ha="right", va="center")
+    ax.text(4.5, 3.35, "sites only", ha="center", va="bottom", fontsize=8)
+    for k, (name, c) in enumerate(ec.CARRIER.items()):
+        swatch(5.6 + (k % 2) * 1.1, 2.4 - (k // 2) * 0.9, c, name.replace("_", " "))
+    ax.text(6.65, 3.35, "energy carriers", ha="center", va="bottom", fontsize=8)
+    ax.set_xlim(-1.3, 7.8)
+    ax.set_ylim(-1.7, 3.9)
+    ax.set_aspect("equal")
+    _finish(fig, out, "palette_semantic")
+
+
+# =====================================================================
 # FIGURE 1 — Air temperature over the year
 # =====================================================================
 
@@ -168,14 +257,15 @@ def plot_air_temperature(data: dict, variant: str, out: Path) -> None:
     print("Plotting: Air temperature …")
     fig, ax = plt.subplots(figsize=(10, 4.5))
     for site, d in data.items():
-        ax.plot(_daily_rolling(d["T_amb_degC"], "mean"),
-                color=C[site], label=_site_label(site))
-    ax.axhline(0, color=C["axis"], linestyle="--", linewidth=0.7)
+        s = _daily_rolling(d["T_amb_degC"], "mean")
+        _plot_site_line(ax, s.index, s.values, site, ec.SITE[site])
+    ax.axhline(0, color=ec.TEXT_LIGHT, linestyle="--", linewidth=0.7)
     ax.set_title(f"Air temperature, daily mean ({ROLL_DAYS}-day rolling)",
                  loc="left", fontweight="bold")
     ax.set_ylabel("Air temperature [°C]")
     _fmt_annual_ax(ax)
-    _finish(fig, ax, variant, out, "weather_air_temperature")
+    _site_legend(fig, ec.SITE)
+    _finish(fig, out, f"weather_air_temperature_{variant}", _footnote(variant))
 
 
 # =====================================================================
@@ -188,8 +278,8 @@ def plot_ghi(data: dict, variant: str, out: Path) -> None:
     fig, ax = plt.subplots(figsize=(10, 4.5))
     for site, d in data.items():
         kwh_per_h = d["GHI_W_m2"] / 1000  # hourly mean W/m² = Wh/m² in that hour
-        ax.plot(_daily_rolling(kwh_per_h, "sum"),
-                color=C[site], label=_site_label(site))
+        s = _daily_rolling(kwh_per_h, "sum")
+        _plot_site_line(ax, s.index, s.values, site, ec.SITE[site])
     ax.set_title(
         f"Global horizontal irradiation, daily sum ({ROLL_DAYS}-day rolling)",
         loc="left", fontweight="bold",
@@ -197,7 +287,8 @@ def plot_ghi(data: dict, variant: str, out: Path) -> None:
     ax.set_ylabel("GHI [kWh/m² per day]")
     ax.set_ylim(bottom=0)
     _fmt_annual_ax(ax)
-    _finish(fig, ax, variant, out, "weather_ghi")
+    _site_legend(fig, ec.SITE)
+    _finish(fig, out, f"weather_ghi_{variant}", _footnote(variant))
 
 
 # =====================================================================
@@ -213,8 +304,8 @@ def plot_mean_days(data: dict, variant: str, out: Path) -> None:
             sub = d[d.index.month == month]
             for i, col in enumerate(["T_amb_degC", "GHI_W_m2"]):
                 profile = sub[col].groupby(sub.index.hour).mean()
-                axes[i, j].plot(profile.index, profile.values, color=C[site],
-                                marker="o", ms=3, label=_site_label(site))
+                _plot_site_line(axes[i, j], profile.index, profile.values, site,
+                                ec.SITE[site])
     for j, name in enumerate(["January", "July"]):
         axes[0, j].set_title(f"Air temperature, mean day in {name}",
                              loc="left", fontweight="bold")
@@ -230,7 +321,8 @@ def plot_mean_days(data: dict, variant: str, out: Path) -> None:
     ymax = max(ax.get_ylim()[1] for ax in axes[1])
     for ax in axes[1]:
         ax.set_ylim(0, ymax)
-    _finish(fig, axes[0, 0], variant, out, "weather_mean_days")
+    _site_legend(fig, ec.SITE)
+    _finish(fig, out, f"weather_mean_days_{variant}", _footnote(variant))
 
 
 # =====================================================================
@@ -243,14 +335,17 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     out.mkdir(parents=True, exist_ok=True)
     print(f"\n{'=' * 60}")
     print("  plotting.py")
-    print(f"  Variant : {variant}")
-    print(f"  Sites   : {prep.SITE_STATIONS}")
-    print(f"  Output  : {out}")
+    print(f"  Variant       : {variant}")
+    print(f"  Sites         : {prep.SITE_STATIONS}")
+    print(f"  Site encoding : {SITE_ENCODING}")
+    print(f"  Output        : {out}")
     print(f"{'=' * 60}\n")
 
     data = load_weather_local(variant)
 
-    with plt.rc_context(STYLE):
+    with plt.rc_context(ec.STYLE):
+        if PLOT_PALETTE:
+            plot_palette(out)
         if PLOT_AIR_TEMPERATURE:
             plot_air_temperature(data, variant, out)
         if PLOT_GHI:

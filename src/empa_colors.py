@@ -1,0 +1,299 @@
+"""Empa colour scheme for all project figures.
+
+Anchors come from the Empa PowerPoint theme (ThemeEmpa.thmx / ThemeEmpa2.thmx):
+colour scheme "Empa" (accents 1-6), the older scheme "Empa_Farben", and the
+orange used on the template slides. All other colours are derived from these
+anchors in the OKLab colour space (Ottosson 2020), where equal steps in
+lightness look equal.
+
+Which colour for what
+---------------------
+SCENARIO             S1, S2, S3: one hue each
+scenario_site_color  scenario x site: scenario hue, site lightness
+SITE                 figures with sites only (e.g. weather inputs)
+CARRIER              energy carriers, only in energy-flow figures (never
+                     together with scenario colours: the hues overlap)
+QUAL, QUAL_PAIRED    any other unordered categories
+cmap "empa_<hue>"    one quantity, magnitude (single hue, light -> dark)
+cmap "empa_heat"     temperatures, heat (dark -> warm -> light)
+cmap "empa_cool"     cooling (dark navy -> teal -> pale)
+cmap "empa_div"      signed values around 0 (deficit vs surplus)
+cmap "empa_div_cvd"  same, safest for colour-blind readers (blue vs orange)
+
+Site identity in line plots (besides lightness)
+-----------------------------------------------
+"extremes" (default)  marker only at the series max and min:
+                      Zurich filled, Lausanne ring, Lugano half-filled
+"labels"              no markers, site name written at the line end
+
+Colour-blind checks (simulation of protan/deutan/tritan vision, OKLab dE):
+SCENARIO worst pair 12.5; QUAL first five colours all pairs >= 14.7.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from cycler import cycler
+from matplotlib import font_manager
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, to_hex, to_rgb
+
+# =====================================================================
+# Anchors (Empa theme)
+# =====================================================================
+ANCHOR = {
+    "red": "#BE0000",     # scheme "Empa", accent 1 (signature colour)
+    "navy": "#03324C",    # "Empa" accent 2
+    "green": "#47645A",   # "Empa" accent 3
+    "violet": "#525686",  # "Empa" accent 4
+    "blue": "#5088B2",    # "Empa" accent 5
+    "grey": "#959595",    # "Empa" accent 6
+    "orange": "#FBAE40",  # used on the Empa template slides
+    "olive": "#C0BC00",   # scheme "Empa_Farben", accent 6
+    "brown": "#5C2E00",   # scheme "Empa_Farben", accent 2
+}
+TEXT = "#000000"        # "Empa" dark 1
+TEXT_LIGHT = "#5F5F5F"  # "Empa_Farben" accent 1 (footnotes, axes)
+GRID = "#E7E6E6"        # "Empa" light 2
+
+
+# =====================================================================
+# Colour-space helpers (sRGB <-> OKLab, CIELAB L* for checks)
+# =====================================================================
+def _lin(c):
+    c = np.asarray(c, float)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _gam(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def _oklab_to_linear_rgb(L, a, b):
+    l_ = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return np.array([
+        +4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
+    ])
+
+
+def to_oklab(hex_: str) -> np.ndarray:
+    r, g, b = _lin(to_rgb(hex_))
+    l_ = np.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m_ = np.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s_ = np.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return np.array([
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    ])
+
+
+def from_oklab(lab) -> str:
+    return to_hex(_gam(_oklab_to_linear_rgb(*lab)))
+
+
+def with_lightness(hex_: str, L: float, chroma_scale: float = 1.0) -> str:
+    """Same hue as hex_, OKLab lightness L (0-1), chroma scaled."""
+    _, a, b = to_oklab(hex_)
+    return from_oklab([L, a * chroma_scale, b * chroma_scale])
+
+
+def oklch(L: float, C: float, hue_of: str) -> str:
+    """Colour with lightness L, chroma C and the hue of `hue_of`.
+
+    Chroma is reduced until the colour fits in sRGB, so the hue is kept.
+    """
+    _, a0, b0 = to_oklab(hue_of)
+    h = np.arctan2(b0, a0)
+    for c in np.linspace(C, 0, 80):
+        rgb = _oklab_to_linear_rgb(L, c * np.cos(h), c * np.sin(h))
+        if (rgb >= -1e-4).all() and (rgb <= 1 + 1e-4).all():
+            return from_oklab([L, c * np.cos(h), c * np.sin(h)])
+    return from_oklab([L, 0, 0])
+
+
+def cielab_L(hex_: str) -> float:
+    """CIELAB L* (0-100): perceived lightness, used to check the ramps."""
+    r, g, b = _lin(to_rgb(hex_))
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return float(116 * np.cbrt(y) - 16 if y > 0.008856 else 903.3 * y)
+
+
+# =====================================================================
+# Scenarios and sites: hue x lightness
+# =====================================================================
+# Scenario hue = Empa hue at higher saturation (option "A, Empa vivid").
+_SCENARIO_HUE = {
+    "S1": ("blue", 0.15),   # SME partnership
+    "S2": ("green", 0.13),  # clinic group (low-flex reference); Empa green, saturated
+    "S3": ("red", 0.20),    # research consortium
+}
+SCENARIO = {"S1": "#0688CD", "S2": "#029677", "S3": ANCHOR["red"]}
+SCENARIO_LABEL = {
+    "S1": "S1 SME partnership",
+    "S2": "S2 Clinic group",
+    "S3": "S3 Research consortium",
+}
+
+# Site lightness (OKLab L), ordered by climate: coldest = darkest.
+# Heating degree days 20/12, base case: Zurich ~3070, Lausanne ~2530, Lugano ~2160.
+SITE_LIGHTNESS = {"Zurich": 0.40, "Lausanne": 0.60, "Lugano": 0.80}
+SITES = list(SITE_LIGHTNESS)
+
+
+def scenario_site_color(scenario: str, site: str) -> str:
+    """Colour of one site within one scenario: scenario hue, site lightness."""
+    hue, chroma = _SCENARIO_HUE[scenario]
+    return oklch(SITE_LIGHTNESS[site], chroma, ANCHOR[hue])
+
+
+# Figures with sites only (no scenarios): Empa navy hue, site lightness.
+SITE = {site: oklch(L, 0.11, ANCHOR["navy"]) for site, L in SITE_LIGHTNESS.items()}
+
+# Marker style per site for the "extremes" mode (filled / ring / half).
+SITE_MARKER = {
+    "Zurich": {"fillstyle": "full"},
+    "Lausanne": {"fillstyle": "full", "markerfacecolor": "white"},
+    "Lugano": {"fillstyle": "bottom", "markerfacecoloralt": "white"},
+}
+
+# =====================================================================
+# Energy carriers (energy-flow figures only)
+# =====================================================================
+CARRIER = {
+    "electricity": ANCHOR["blue"],
+    "pv": ANCHOR["orange"],
+    "grid_import": ANCHOR["grey"],
+    "heat": ANCHOR["red"],
+    "waste_heat": with_lightness(ANCHOR["red"], 0.70, 0.8),  # heat family, lighter
+    "cooling": ANCHOR["navy"],
+    "it_load": ANCHOR["violet"],
+    "storage": ANCHOR["green"],
+    "gas": ANCHOR["brown"],
+    "demand": TEXT,
+}
+
+# =====================================================================
+# Qualitative palettes (other unordered categories)
+# =====================================================================
+# Assign in this order, never cycle. The first five are distinct for all
+# readers; from the 6th on, add direct labels or split the figure.
+QUAL = [
+    ANCHOR["navy"], ANCHOR["red"], ANCHOR["blue"], ANCHOR["orange"],
+    ANCHOR["green"], ANCHOR["olive"], ANCHOR["violet"], ANCHOR["grey"],
+]
+
+
+def _light_partner(hex_: str) -> str:
+    """Same hue, clearly lighter (OKLab L + 0.25, max 0.93), softer chroma."""
+    return with_lightness(hex_, min(to_oklab(hex_)[0] + 0.25, 0.93), 0.55)
+
+
+QUAL_PAIRED = [c for h in QUAL for c in (h, _light_partner(h))]
+
+
+# =====================================================================
+# Colormaps
+# =====================================================================
+def _ramp(stops, n=256, linear_lightness=True):
+    """Interpolate hex stops in OKLab.
+
+    With linear_lightness, hue and chroma follow the stops but lightness goes
+    in a straight line from the first to the last stop (monotonic by
+    construction). Without it, every stop is hit exactly (used to keep the
+    exact Empa anchor inside single-hue ramps).
+    """
+    labs = np.array([to_oklab(s) for s in stops])
+    x = np.linspace(0, 1, len(stops))
+    out = []
+    for t in np.linspace(0, 1, n):
+        L, a, b = (np.interp(t, x, labs[:, k]) for k in range(3))
+        if linear_lightness:
+            L = labs[0, 0] + t * (labs[-1, 0] - labs[0, 0])
+        out.append(from_oklab([L, a, b]))
+    return out
+
+
+def _match_lightness(hex_, target_hex, chroma_scale=1.0):
+    """Hue of hex_, lightness tuned so its L* equals the L* of target_hex."""
+    target, lo, hi = cielab_L(target_hex), 0.05, 0.99
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if cielab_L(with_lightness(hex_, mid, chroma_scale)) < target:
+            lo = mid
+        else:
+            hi = mid
+    return with_lightness(hex_, (lo + hi) / 2, chroma_scale)
+
+
+def _diverging(neg_hex, pos_hex, L_end, L_mid=0.72):
+    """Both arms reach the same lightness, neutral light grey in the middle."""
+    pos_end = with_lightness(pos_hex, L_end)
+    pos_mid = with_lightness(pos_hex, L_mid, 0.8)
+    return [_match_lightness(neg_hex, pos_end), _match_lightness(neg_hex, pos_mid, 0.8),
+            GRID, pos_mid, pos_end]
+
+
+L_LIGHT, L_DARK = 0.97, 0.28  # OKLab lightness at the ends of single-hue ramps
+_SEQ = {
+    f"empa_{k}": [with_lightness(ANCHOR[k], L_LIGHT, 0.10), ANCHOR[k],
+                  with_lightness(ANCHOR[k], L_DARK, 0.9)]
+    for k in ("red", "blue", "green", "violet", "orange", "grey")
+}
+# navy is already very dark: pale -> medium navy -> Empa navy
+_SEQ["empa_navy"] = [with_lightness(ANCHOR["navy"], L_LIGHT, 0.15),
+                     with_lightness(ANCHOR["navy"], 0.62, 0.9), ANCHOR["navy"]]
+_MULTI = {
+    "empa_heat": [ANCHOR["brown"], ANCHOR["red"], "#E8642C", ANCHOR["orange"], "#FFF3C4"],
+    "empa_cool": [ANCHOR["navy"], ANCHOR["blue"], "#6FA79A", "#E6F2E0"],
+}
+_DIV = {
+    "empa_div": _diverging(ANCHOR["navy"], ANCHOR["red"], to_oklab(ANCHOR["red"])[0]),
+    "empa_div_cvd": _diverging(ANCHOR["blue"], ANCHOR["orange"], 0.45),
+}
+
+CMAPS: dict = {}
+for _name, _stops in {**_SEQ, **_MULTI, **_DIV}.items():
+    if _name in _DIV:  # each arm: linear lightness towards the neutral middle
+        _colors = _ramp(_stops[:3], 128) + _ramp(_stops[2:], 128)[1:]
+    else:
+        _colors = _ramp(_stops, linear_lightness=_name not in _SEQ)
+    CMAPS[_name] = LinearSegmentedColormap.from_list(_name, _colors)
+    CMAPS[_name + "_r"] = CMAPS[_name].reversed()
+CMAPS["empa_qual"] = ListedColormap(QUAL, name="empa_qual")
+CMAPS["empa_paired"] = ListedColormap(QUAL_PAIRED, name="empa_paired")
+
+
+def register() -> None:
+    """Make the colormaps usable by name, e.g. cmap="empa_heat"."""
+    import matplotlib
+
+    for name, cmap in CMAPS.items():
+        if name not in matplotlib.colormaps:
+            matplotlib.colormaps.register(cmap, name=name)
+
+
+# =====================================================================
+# Matplotlib style
+# =====================================================================
+# Empa theme font is Calibri; fall back where it is not installed (Linux).
+_FONTS = {f.name for f in font_manager.fontManager.ttflist}
+FONT = "Calibri" if "Calibri" in _FONTS else "DejaVu Sans"
+
+STYLE = {
+    "font.family": FONT,
+    "font.size": 10,
+    "axes.edgecolor": TEXT_LIGHT,
+    "axes.labelcolor": TEXT,
+    "axes.prop_cycle": cycler(color=QUAL),
+    "xtick.color": TEXT,
+    "ytick.color": TEXT,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "lines.linewidth": 1.6,
+    "image.cmap": "empa_blue",
+}

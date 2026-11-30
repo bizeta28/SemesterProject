@@ -1,0 +1,207 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Bset}{\mathcal{B}}
+\newcommand{\Kset}{\mathcal{K}}
+
+\title{Hourly Building Heat Demand Profiles:\\ Model Formulation (single-node 1R1C)}
+\author{Semester Project, Empa UESL}
+\date{Draft, 30 November 2026}
+
+\begin{document}
+\maketitle
+
+\paragraph{Summary.}
+For every building $b$ we compute hourly space-heating, space-cooling and domestic hot water (DHW) demand over one year.
+The building is represented by one thermal node with a heat-loss coefficient $UA_b$ and a heat capacity $C_b$.
+The model is a forward \emph{simulation} run in pre-processing, not an optimisation: $\dot Q^{\mathrm{H}}_{b,t}$, $\dot Q^{\mathrm{C}}_{b,t}$ and $\dot Q^{\mathrm{DHW}}_{b,t}$ are computed and passed to ehubx as exogenous demand.
+The only optimisation-like step is the scalar calibration in Section~\ref{sec:calib}.
+All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\Delta t = 1$\,h.
+
+\section{Index sets}
+
+\begin{align*}
+\Tset &= \{1,\dots,8760\} &&: \text{hours of the year, } t=1 \text{ is 1 Jan 00:00 UTC}\\
+\Bset &= \{1,\dots,9\} &&: \text{buildings (3 scenarios} \times \text{3 sites)}\\
+\Kset &= \{\mathrm{N},\mathrm{E},\mathrm{S},\mathrm{W}\} &&: \text{facade orientations}\\
+\mathcal{L} &= \{\text{light},\text{medium},\text{heavy}\} &&: \text{construction classes}
+\end{align*}
+Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a use type $u(b)$ (office, clinic, university/lab) and a construction class $l(b)\in\mathcal{L}$.
+
+\section{Parameters}
+
+\subsection*{Weather (per site, given)}
+\begin{longtable}{>{$}l<{$} p{8.2cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+T^{\mathrm{amb}}_{s,t} & Outdoor air temperature at site $s$ & $^\circ$C\\
+I^{\mathrm{GHI}}_{s,t},\, I^{\mathrm{DNI}}_{s,t},\, I^{\mathrm{DHI}}_{s,t} & Global horizontal, direct normal and diffuse horizontal irradiance & W/m$^2$\\
+I^{\mathrm{vert}}_{s,k,t} & Irradiance on a vertical facade with orientation $k$ (transposed from the three above) & W/m$^2$\\
+\bottomrule
+\end{longtable}
+
+\subsection*{Geometry (per building)}
+\begin{longtable}{>{$}l<{$} p{8.2cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+A^{\mathrm{fp}}_b & Footprint area (GWR \texttt{GAREA}) & m$^2$\\
+n^{\mathrm{fl}}_b & Number of storeys (GWR \texttt{GASTW}) & --\\
+P_b & Footprint perimeter & m\\
+h_b & Storey height & m\\
+f^{\mathrm{win}}_{b} & Window share of facade area & --\\
+\phi_{b,k} & Share of facade area facing orientation $k$, $\sum_k \phi_{b,k}=1$ & --\\
+\bottomrule
+\end{longtable}
+
+\subsection*{Envelope and mass (per building)}
+\begin{longtable}{>{$}l<{$} p{8.2cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Thermal transmittance of walls, windows, roof, floor & W/(m$^2$K)\\
+b^{\mathrm{f}}_b & Reduction factor for heat loss to ground & --\\
+n^{\mathrm{air}}_b & Air change rate (infiltration + ventilation) & 1/h\\
+c_{l} & Specific heat capacity of class $l$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
+g_b & Solar energy transmittance of glazing & --\\
+F^{\mathrm{sh}}_b & Shading / frame reduction factor & --\\
+\bottomrule
+\end{longtable}
+
+\subsection*{Use (per use type $u$, from SIA 2024)}
+\begin{longtable}{>{$}l<{$} p{8.2cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+a^{\mathrm{p}}_u & Floor area per person & m$^2$/person\\
+q^{\mathrm{p}}_u,\,q^{\mathrm{app}}_u,\,q^{\mathrm{li}}_u & Peak heat gains from people, appliances, lighting & W/m$^2$\\
+\sigma^{\mathrm{occ}}_{u,t},\,\sigma^{\mathrm{app}}_{u,t},\,\sigma^{\mathrm{li}}_{u,t} & Hourly schedules (fraction of peak), in UTC & --\\
+\theta^{\mathrm{H}}_{u,t},\,\theta^{\mathrm{C}}_{u,t} & Heating and cooling setpoints incl.\ setback, in UTC & $^\circ$C\\
+v^{\mathrm{DHW}}_u & DHW volume per person and day & L/(person$\cdot$d)\\
+\sigma^{\mathrm{DHW}}_{u,t} & Hourly share of the daily DHW volume, $\sum_{t\in d}\sigma^{\mathrm{DHW}}_{u,t}=1$ for each day $d$ & --\\
+\bottomrule
+\end{longtable}
+
+\subsection*{Constants and calibration targets}
+\begin{longtable}{>{$}l<{$} p{8.2cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+\Delta t & Time step & h\\
+\rho c_{\mathrm{a}} & Volumetric heat capacity of air, $0.34$ & Wh/(m$^3$K)\\
+\rho c_{\mathrm{w}} & Volumetric heat capacity of water, $1.16\cdot 10^{-3}$ & kWh/(L$\,$K)\\
+\vartheta^{\mathrm{hw}},\,\vartheta^{\mathrm{cw}} & Hot and cold water temperature, $60$ and $10$ & $^\circ$C\\
+\bar p^{\mathrm{H}}_b & Specific heating power limit (optional) & W/m$^2$\\
+q^{\mathrm{ref}}_b & Reference annual space-heating demand & kWh/(m$^2\,$a)\\
+\bottomrule
+\end{longtable}
+
+\section{Derived quantities (computed once per building)}
+
+\paragraph{Geometry.}
+\begin{align}
+A^{\mathrm{E}}_b &= 0.85\, A^{\mathrm{fp}}_b\, n^{\mathrm{fl}}_b && \text{energy reference area [m$^2$]} \label{eq:AE}\\
+A^{\mathrm{fac}}_b &= P_b\, h_b\, n^{\mathrm{fl}}_b && \text{gross facade area [m$^2$]} \label{eq:Afac}\\
+A^{\mathrm{wd}}_b &= f^{\mathrm{win}}_b\, A^{\mathrm{fac}}_b, \qquad A^{\mathrm{wl}}_b = (1-f^{\mathrm{win}}_b)\, A^{\mathrm{fac}}_b && \text{[m$^2$]} \label{eq:Awin}\\
+A^{\mathrm{r}}_b &= A^{\mathrm{f}}_b = A^{\mathrm{fp}}_b, \qquad V_b = A^{\mathrm{fp}}_b\, h_b\, n^{\mathrm{fl}}_b && \text{[m$^2$], [m$^3$]} \label{eq:Aroof}
+\end{align}
+
+\paragraph{Heat-loss coefficient.}
+\begin{align}
+H^{\mathrm{T}}_b &= 10^{-3}\left(U^{\mathrm{wl}}_b A^{\mathrm{wl}}_b + U^{\mathrm{wd}}_b A^{\mathrm{wd}}_b + U^{\mathrm{r}}_b A^{\mathrm{r}}_b + b^{\mathrm{f}}_b\, U^{\mathrm{f}}_b A^{\mathrm{f}}_b\right) && \text{[kW/K]} \label{eq:HT}\\
+H^{\mathrm{V}}_b &= 10^{-3}\, \rho c_{\mathrm{a}}\, n^{\mathrm{air}}_b\, V_b && \text{[kW/K]} \label{eq:HV}\\
+UA_b &= H^{\mathrm{T}}_b + H^{\mathrm{V}}_b && \text{[kW/K]} \label{eq:UA}
+\end{align}
+
+\paragraph{Heat capacity.}
+\begin{equation}
+C_b = \frac{c_{l(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{UA_b}\quad \text{[h]} \label{eq:C}
+\end{equation}
+
+\paragraph{Gains (for all $t\in\Tset$).}
+\begin{align}
+\dot Q^{\mathrm{int}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \left( q^{\mathrm{p}}_{u}\, \sigma^{\mathrm{occ}}_{u,t} + q^{\mathrm{app}}_{u}\, \sigma^{\mathrm{app}}_{u,t} + q^{\mathrm{li}}_{u}\, \sigma^{\mathrm{li}}_{u,t}\right), \quad u=u(b) && \text{[kW]} \label{eq:Qint}\\
+\dot Q^{\mathrm{sol}}_{b,t} &= 10^{-3}\, g_b\, F^{\mathrm{sh}}_b\, A^{\mathrm{wd}}_b \sum_{k\in\Kset} \phi_{b,k}\, I^{\mathrm{vert}}_{s(b),k,t} && \text{[kW]} \label{eq:Qsol}
+\end{align}
+
+\paragraph{Time zone.} SIA 2024 schedules $\sigma^{\mathrm{loc}}$ are in local time. They are shifted to UTC with the offset $\delta_t\in\{1,2\}$\,h (CET/CEST):
+\begin{equation}
+\sigma_{u,t} = \sigma^{\mathrm{loc}}_{u,\,t+\delta_t}\qquad \forall t\in\Tset, \label{eq:utc}
+\end{equation}
+and likewise for $\theta^{\mathrm{H}}$, $\theta^{\mathrm{C}}$ and $\sigma^{\mathrm{DHW}}$.
+
+\section{Space heating and cooling: hourly simulation}
+
+State and output variables, for all $b\in\Bset$, $t\in\Tset$:
+\begin{align*}
+T^{\mathrm{in}}_{b,t}\in\R &: \text{indoor temperature at the start of hour } t \text{ in } ^\circ\mathrm{C}\\
+T^{\mathrm{free}}_{b,t}\in\R &: \text{indoor temperature at the end of hour } t \text{ without heating or cooling in } ^\circ\mathrm{C}\\
+\dot Q^{\mathrm{H}}_{b,t}\in\R_{\ge 0} &: \text{space-heating demand in kW}\\
+\dot Q^{\mathrm{C}}_{b,t}\in\R_{\ge 0} &: \text{space-cooling demand in kW}
+\end{align*}
+
+For all $b\in\Bset$ and $t\in\Tset$, in this order:
+\begin{align}
+T^{\mathrm{free}}_{b,t} &= T^{\mathrm{in}}_{b,t} + \frac{\Delta t}{C_b}\Big[\dot Q^{\mathrm{int}}_{b,t} + \dot Q^{\mathrm{sol}}_{b,t} - UA_b\big(T^{\mathrm{in}}_{b,t} - T^{\mathrm{amb}}_{s(b),t}\big)\Big] \label{eq:Tfree}\\[4pt]
+\dot Q^{\mathrm{H}}_{b,t} &= \min\Big\{\, 10^{-3}\bar p^{\mathrm{H}}_b A^{\mathrm{E}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(\theta^{\mathrm{H}}_{u,t} - T^{\mathrm{free}}_{b,t}\big)\big\}\Big\} \label{eq:QH}\\[4pt]
+\dot Q^{\mathrm{C}}_{b,t} &= \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(T^{\mathrm{free}}_{b,t} - \theta^{\mathrm{C}}_{u,t}\big)\big\} \label{eq:QC}\\[4pt]
+T^{\mathrm{in}}_{b,t+1} &= T^{\mathrm{free}}_{b,t} + \frac{\Delta t}{C_b}\big(\dot Q^{\mathrm{H}}_{b,t} - \dot Q^{\mathrm{C}}_{b,t}\big) \label{eq:Tnext}
+\end{align}
+Without the power limit ($\bar p^{\mathrm{H}}_b=\infty$), \eqref{eq:QH}--\eqref{eq:Tnext} keep $T^{\mathrm{in}}_{b,t+1}\in[\theta^{\mathrm{H}}_{u,t},\theta^{\mathrm{C}}_{u,t}]$ exactly (ideal controller).
+Equation~\eqref{eq:Tfree} is an explicit Euler step of
+\begin{equation}
+C_b\,\frac{\mathrm{d}T^{\mathrm{in}}_b}{\mathrm{d}t} = \dot Q^{\mathrm{H}}_b - \dot Q^{\mathrm{C}}_b + \dot Q^{\mathrm{int}}_b + \dot Q^{\mathrm{sol}}_b - UA_b\big(T^{\mathrm{in}}_b - T^{\mathrm{amb}}_{s(b)}\big), \label{eq:ode}
+\end{equation}
+which is stable for $\Delta t \ll \tau_b$.
+
+\paragraph{Initial condition (warm-up).} Run \eqref{eq:Tfree}--\eqref{eq:Tnext} once with $T^{\mathrm{in}}_{b,1}=\theta^{\mathrm{H}}_{u,1}$, then run the year again starting from
+\begin{equation}
+T^{\mathrm{in}}_{b,1} = T^{\mathrm{in}}_{b,8761}\ \text{(end of the first pass)}, \label{eq:warmup}
+\end{equation}
+and keep only the second pass.
+
+\section{Domestic hot water}
+For all $b\in\Bset$, $t\in\Tset$, with $u=u(b)$:
+\begin{align}
+N^{\mathrm{p}}_b &= A^{\mathrm{E}}_b / a^{\mathrm{p}}_u && \text{[persons]} \label{eq:Np}\\
+V^{\mathrm{DHW}}_{b,t} &= v^{\mathrm{DHW}}_u\, N^{\mathrm{p}}_b\, \sigma^{\mathrm{DHW}}_{u,t} && \text{[L/h]} \label{eq:VDHW}\\
+\dot Q^{\mathrm{DHW}}_{b,t} &= \rho c_{\mathrm{w}}\, V^{\mathrm{DHW}}_{b,t}\,\big(\vartheta^{\mathrm{hw}} - \vartheta^{\mathrm{cw}}\big) && \text{[kW]} \label{eq:QDHW}
+\end{align}
+Storage and circulation losses are not included.
+
+\section{Calibration of the heat-loss coefficient}\label{sec:calib}
+Let $\dot Q^{\mathrm{H}}_{b,t}(k)$ be the result of \eqref{eq:Tfree}--\eqref{eq:warmup} with $UA_b$ replaced by $k\,UA_b$. Find the scalar $k_b$ such that
+\begin{equation}
+F_b(k_b) := \sum_{t\in\Tset} \dot Q^{\mathrm{H}}_{b,t}(k_b)\,\Delta t \;-\; q^{\mathrm{ref}}_b\, A^{\mathrm{E}}_b = 0, \qquad k_b \in [k^{\min},k^{\max}], \label{eq:calib}
+\end{equation}
+solved with a bracketing root finder (e.g.\ Brent). $F_b$ is monotone increasing in $k$ but not linear, because the gains cover a share of the losses that changes with $k$.
+Report $k_b$; a value far from 1 means the U-values or $q^{\mathrm{ref}}_b$ are inconsistent.
+
+\section{Output to ehubx}
+For each building $b$ the pre-processing writes three columns of 8760 rows in UTC:
+\begin{equation*}
+\big(\dot Q^{\mathrm{H}}_{b,t},\ \dot Q^{\mathrm{C}}_{b,t},\ \dot Q^{\mathrm{DHW}}_{b,t}\big)_{t\in\Tset}\quad\text{[kW]}.
+\end{equation*}
+In ehubx these are exogenous demands; no equation of Sections 3--6 is part of the optimisation.
+
+\section{Sources}
+\begin{itemize}
+\item Single-node balance \eqref{eq:ode}: REHO documentation (EPFL IPESE), \emph{Building Model}, Eq.~(4); Zapparoli et al., \emph{Sci.\ Data} 12, 1491 (2025), \emph{Heat pumps data}, Eq.~(6), \href{https://doi.org/10.1038/s41597-025-05830-y}{doi:10.1038/s41597-025-05830-y}.
+\item $A^{\mathrm{E}}$ factor 0.85 and $H^{\mathrm{T}}$ form: Schneeberger et al., \emph{18. Symposium Energieinnovation}, TU Graz (2024), Sec.~2.2, Eq.~(4), p.~5--6, citing SN~504380:2022.
+\item $c_l = 0.1/0.3/0.5$\,MJ/(m$^2$K): Zapparoli et al.\ (2025), Eq.~(4), citing Pongelli et al., \emph{Buildings} 13(1), 40 (2023).
+\item U-values by construction period: Pongelli et al.\ (2023).
+\item Use parameters and schedules: SIA 2024 (paywalled); open derived copy in the City Energy Analyst database (\emph{How are schedules defined?}).
+\item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
+\item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
+\item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
+\end{itemize}
+
+\end{document}

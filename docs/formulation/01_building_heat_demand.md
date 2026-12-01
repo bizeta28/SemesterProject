@@ -15,8 +15,9 @@ ideal setpoint controller:
   sites. S3 is an area-weighted mix of 70 % office and 30 % lab (lab share 0 to 50 %
   as sensitivity).
 - Parameters: MeteoSwiss SIA 2028 weather; square footprint with footprint area, storeys and
-  storey height (volume / (footprint x storeys)) as medians of real buildings of the same use
-  and period (1971-1980) in the building register GWR, cantons ZH, TI, VD;
+  storey height (volume / (footprint x storeys)) as medians of real buildings in the building
+  register GWR: S1 all 1971-1980 offices in ZH, TI, VD; S2 the group's three clinics; S3 six
+  1971-1980 ETH Hoenggerberg research buildings;
   U-values and window/ERA ratio from Pongelli et al. (2023) archetypes; heat capacity
   per construction class; gains, setpoints, outdoor air, DHW and schedules from SIA 2024
   via the CEA Swiss database (schedules shifted to UTC); setback temperatures are ours.

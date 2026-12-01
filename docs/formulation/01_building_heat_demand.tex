@@ -37,7 +37,7 @@ All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\De
 \end{align*}
 Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a construction class $m(b)\in\mathcal{M}$ and floor-area shares $w_{b,u}\ge 0$ of each use type, $\sum_{u\in\Uset} w_{b,u}=1$.
 Base case: S1 office $w=1$ office; S2 clinic $w=1$ hospital; S3 research building $w = 0.7$ office $+\,0.3$ lab (assumed shares; sensitivity: lab share $0$ to $0.5$).
-The reference building is synthetic: one per scenario, identical at the three sites. Its footprint, storeys and storey height are medians of real buildings in the building register (Eq.~\eqref{eq:gwr}).
+The reference building is synthetic: one per scenario, identical at the three sites. Its footprint, storeys and storey height are medians of real buildings in the building register (Eq.~\eqref{eq:gwr}): typical offices for S1, the scenario's own clinics and ETH buildings for S2 and S3.
 
 \section{Parameters}
 
@@ -117,13 +117,19 @@ q^{\mathrm{ref}}_b & Benchmark annual space-heating demand, used only for valida
 \section{Derived quantities}
 
 \paragraph{Geometry inputs from the building register (once per use type).}
-$A^{\mathrm{fp}}_b$, $n^{\mathrm{fl}}_b$ and $h_b$ are medians over real buildings in the Federal Register of Buildings and Dwellings (GWR, public data, raw and not imputed). Let $\mathcal{G}_b$ be the GWR buildings that are existing (\texttt{GSTAT} 1004), built 1971--1980 (\texttt{GBAUP} 8015), in the cantons ZH, TI and VD, and of the GWR class matching the scenario's use: S1 office \texttt{GKLAS} 1220, S2 hospital 1264, S3 school, university and research 1263. Then
+$A^{\mathrm{fp}}_b$, $n^{\mathrm{fl}}_b$ and $h_b$ are medians over real buildings in the Federal Register of Buildings and Dwellings (GWR, public data, raw and not imputed), taken over a reference set $\mathcal{G}_b$ that depends on the scenario:
+\begin{itemize}
+\item S1 (office): all existing (\texttt{GSTAT} 1004) office buildings (\texttt{GKLAS} 1220) built 1971--1980 (\texttt{GBAUP} 8015) in the cantons ZH, TI and VD.
+\item S2 (clinic group): the main building of each of the group's three clinics, EGID 3169928 (Bethanien, Zurich), 752203 (Sant'Anna, Sorengo), 2119864 (Montchoisi, Lausanne). The hospital class 1264 also contains nursing homes and day centres, so its median does not describe an acute clinic.
+\item S3 (research consortium): the six research buildings of class 1263 built 1971--1980 on the ETH Z\"urich H\"onggerberg campus, EGID 9011598, 302014316, 302014245, 302014310, 302014313, 302014323. Class 1263 as a whole is dominated by schools.
+\end{itemize}
+Then
 \begin{align}
 A^{\mathrm{fp}}_b = \operatorname*{median}_{i\in\mathcal{G}_b} \texttt{GAREA}_i, \qquad
 n^{\mathrm{fl}}_b = \operatorname*{median}_{i\in\mathcal{G}_b} \texttt{GASTW}_i, \qquad
-h_b = \operatorname*{median}_{i\in\mathcal{G}_b} \frac{\texttt{GVOL}_i}{\texttt{GAREA}_i\, \texttt{GASTW}_i} \label{eq:gwr}
+h_b = \operatorname*{median}_{i\in\mathcal{G}^{h}_b} \frac{\texttt{GVOL}_i}{\texttt{GAREA}_i\, \texttt{GASTW}_i} \label{eq:gwr}
 \end{align}
-Each median uses only the buildings where all fields it needs are filled and positive; $h_b$ additionally drops values outside $2$ to $6$\,m as implausible. The number of buildings behind each median is reported. $n^{\mathrm{fl}}_b$ is rounded to an integer. The pooled median over the three cantons keeps the building identical at the three sites. Caveats: \texttt{GVOL} follows SIA~416 and may include basements, so $h_b$ can be biased high; class 1263 mixes schools with research buildings.
+Each median uses only the buildings where all fields it needs are filled and positive; for $h_b$, values outside $2$ to $6$\,m are dropped as implausible. $\mathcal{G}^{h}_b = \mathcal{G}_b$, except for S2: none of the three clinics has a plausible volume, so $\mathcal{G}^{h}_b$ is all existing class-1264 buildings built 1971--1980 in ZH, TI and VD. The number of buildings behind each median is reported. $n^{\mathrm{fl}}_b$ is rounded half up to an integer. The building is the same at the three sites. Caveats: \texttt{GVOL} follows SIA~416 and may include basements, so $h_b$ can be biased high; S2 and S3 rest on three and six buildings and describe the scenario's own sites rather than typical buildings.
 
 \paragraph{Geometry (once per building).}
 \begin{align}

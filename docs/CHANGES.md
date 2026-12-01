@@ -18,7 +18,9 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Changed:** footprint, storeys and storey height are no longer free choices: they
   are medians over existing GWR buildings of the matching class (office 1220, hospital
   1264, school/university/research 1263), built 1971–1980, cantons ZH, TI, VD; storey
-  height = GVOL / (GAREA · GASTW). New Eq. (gwr), source added.
+  height = GVOL / (GAREA · GASTW). New Eq. (gwr), source added. After comparing with
+  real buildings: S2 uses the group's three clinics (EGID listed), S3 the six 1971–1980
+  ETH Hönggerberg research buildings; S2 storey height from all 1971–1980 hospitals.
 - **Tested:** documentation only; not compiled here. First ZH numbers computed on the
   raw GWR file (office n = 547: 478 m², 5 storeys, 3.0 m).
 - **Open issues:** TI and VD downloads pending; GVOL may include basements; class 1263

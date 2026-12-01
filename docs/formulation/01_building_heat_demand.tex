@@ -13,7 +13,7 @@
 
 \title{Hourly Building Heat Demand Profiles:\\ Model Formulation (single-node 1R1C)}
 \author{Semester Project, Empa UESL}
-\date{Draft, 30 November 2026}
+\date{Draft, 1 December 2026}
 
 \begin{document}
 \maketitle
@@ -44,7 +44,10 @@ Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a use typ
 \midrule
 T^{\mathrm{amb}}_{s,t} & Outdoor air temperature at site $s$ & $^\circ$C\\
 I^{\mathrm{GHI}}_{s,t},\, I^{\mathrm{DNI}}_{s,t},\, I^{\mathrm{DHI}}_{s,t} & Global horizontal, direct normal and diffuse horizontal irradiance & W/m$^2$\\
-I^{\mathrm{vert}}_{s,k,t} & Irradiance on a vertical facade with orientation $k$ (transposed from the three above) & W/m$^2$\\
+I^{\mathrm{vert}}_{s,k,t} & Irradiance on a vertical facade with orientation $k$ (transposed from the three above, Eq.~\eqref{eq:Ivert}) & W/m$^2$\\
+\varphi_s,\ \lambda_s,\ z^{\mathrm{alt}}_s & Latitude, longitude and altitude of the station (MeteoSwiss station metadata) & $^\circ$, $^\circ$, m\\
+\gamma_k & Facade azimuth, clockwise from north: N $0^\circ$, E $90^\circ$, S $180^\circ$, W $270^\circ$ & $^\circ$\\
+\rho^{\mathrm{g}} & Ground albedo, $0.2$ (assumption) & --\\
 \bottomrule
 \end{longtable}
 
@@ -126,6 +129,15 @@ UA_b &= H^{\mathrm{T}}_b + H^{\mathrm{V}}_b && \text{[kW/K]} \label{eq:UA}
 C_b = \frac{c_{m(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{UA_b}\quad \text{[h]} \label{eq:C}
 \end{equation}
 
+\paragraph{Facade irradiance (per site, for all $t\in\Tset$).}
+The weather files give hourly means, so the sun position is evaluated at mid-hour ($t$ + 30\,min, UTC): solar zenith angle $Z_{s,t}$ and solar azimuth $\gamma^{\mathrm{sun}}_{s,t}$ (clockwise from north), from the station coordinates with the NREL Solar Position Algorithm.
+For a vertical facade (tilt $90^\circ$) the cosine of the angle of incidence and the isotropic-sky transposition are
+\begin{align}
+\cos\theta_{s,k,t} &= \sin Z_{s,t}\, \cos\!\big(\gamma^{\mathrm{sun}}_{s,t} - \gamma_k\big) && \text{[--]} \label{eq:costheta}\\
+I^{\mathrm{vert}}_{s,k,t} &= I^{\mathrm{DNI}}_{s,t}\, \max\!\big(0,\cos\theta_{s,k,t}\big) + \tfrac12\, I^{\mathrm{DHI}}_{s,t} + \tfrac12\, \rho^{\mathrm{g}}\, I^{\mathrm{GHI}}_{s,t} && \text{[W/m$^2$]} \label{eq:Ivert}
+\end{align}
+The three terms are beam, sky diffuse (a vertical surface sees half of the sky dome) and ground-reflected irradiance (it sees half of the ground). The beam term is set to zero when the sun is below the horizon ($Z_{s,t}\ge 90^\circ$).
+
 \paragraph{Gains (for all $t\in\Tset$).}
 \begin{align}
 \dot Q^{\mathrm{int}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \left( q^{\mathrm{p}}_{u}\, \sigma^{\mathrm{occ}}_{u,t} + q^{\mathrm{app}}_{u}\, \sigma^{\mathrm{app}}_{u,t} + q^{\mathrm{li}}_{u}\, \sigma^{\mathrm{li}}_{u,t}\right), \quad u=u(b) && \text{[kW]} \label{eq:Qint}\\
@@ -201,6 +213,8 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item Use parameters and schedules: SIA 2024 (paywalled); open derived copy in the City Energy Analyst database (\emph{How are schedules defined?}).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
 \item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
+\item Sun position: Reda and Andreas, \emph{Solar Energy} 76, 577--589 (2004), \href{https://doi.org/10.1016/j.solener.2003.12.003}{doi:10.1016/j.solener.2003.12.003}, as implemented in pvlib python: Holmgren et al., \emph{J.\ Open Source Softw.} 3(29), 884 (2018), \href{https://doi.org/10.21105/joss.00884}{doi:10.21105/joss.00884}.
+\item Isotropic-sky transposition \eqref{eq:Ivert}: Liu and Jordan, \emph{Solar Energy} 7, 53--74 (1963), \href{https://doi.org/10.1016/0038-092X(63)90006-9}{doi:10.1016/0038-092X(63)90006-9}. Known bias: it underestimates irradiance on sun-facing facades on clear days (no circumsolar or horizon brightening); the Perez model is the sensitivity check.
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
 \end{itemize}
 

@@ -14,7 +14,8 @@ ideal setpoint controller:
 - Parameters: MeteoSwiss SIA 2028 weather; geometry from the federal building
   register (GWR); U-values from Swiss archetypes; heat capacity per construction
   class; gains, setpoints and DHW from SIA 2024 room data (schedules shifted to UTC).
-- Equations: derived quantities (Eq. 1-11), hourly balance and controller
-  (Eq. 12-17), DHW (Eq. 18-20), calibration of UA to an annual reference value (Eq. 21).
+- Equations: derived quantities (Eq. 1-13; facade irradiance by isotropic-sky
+  transposition in Eq. 9-10), hourly balance and controller (Eq. 14-19),
+  DHW (Eq. 20-22), calibration of UA to an annual reference value (Eq. 23).
 
 **Cases:** none yet. Inputs for the S1-S3 cases will be generated from it once approved.

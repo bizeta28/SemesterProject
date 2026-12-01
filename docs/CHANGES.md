@@ -3,6 +3,34 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · 1R1C heat demand simulation, power limits, window inputs
+- **Changed:** spec: (1) heating and cooling power limited to the design load
+  (new Eqs. QHmax, QCmax; cooling limit added to Eq. QC). Without it the single
+  node, which holds the whole building mass, is moved by the full setback depth
+  in one hour (S1 Zurich: ~830 kW, 76 % of annual heating in the 07:00 hours).
+  (2) Window area = window-to-wall ratio x facade (CEA by period, 0.25 for
+  1971-1980) instead of Pongelli window/ERA x A_E, which gave 60-71 % glazing on
+  the deep S2/S3 buildings. (3) g from the CEA Swiss window type closest in U to
+  Pongelli's U_win (AS3, g 0.75); CEA's own 1971-1980 type is single glazing.
+  Code (`src/prep.py`): loaders `gwr_geometry`, `pongelli_envelope`,
+  `cea_envelope`, `cea_use`, `cesarp_setback`, `cea_schedule_utc`; parameters
+  `building_parameters`; simulation `simulate_heat_demand` (Eqs. AE to QDHW,
+  warm-up pass); `python src/prep.py` prints all nine buildings.
+- **Tested:** `pytest tests --ignore=tests/test_main.py` (41 passed; test_main
+  needs ehubx, not installed in the test container). New tests: GWR medians of
+  S1 (469 m², 5 storeys, 3.0 m), half-up rounding (S3), setback depths, window
+  matching, UTC shift of schedules (CET and CEST), power limits respected,
+  ideal controller keeps the setpoint band, annual DHW = 261 weekdays.
+  Results, Zurich [kWh/(m² a)] heat / cool / DHW: S1 39.2 / 25.7 / 3.2,
+  S2 16.1 / 29.6 / 58.9, S3 18.2 / 19.3 / 3.2. Peaks S1 126 / 150 kW.
+- **Open issues:** design-load definition has no source yet (SIA 384/2 or
+  EN 12831 to check). With the limits T_in stays >0.5 K below the heating
+  setpoint for 240-290 h/a in S1 (morning recovery). Heating looks low
+  (S2 Lugano 6 kWh/m²a) and there is still no validation benchmark. Cooling is
+  an upper bound (no blinds, G4 kept). CEA window-to-wall ratio and n50 have no
+  source. No writer to a case `demands.csv` yet: hub and carrier ids are not
+  defined.
+
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.md · facade irradiance (eq:costheta, eq:Ivert)
 - **Changed:** spec: sun position at mid-hour (NREL SPA via pvlib) and
   isotropic-sky transposition to vertical N/E/S/W facades, new parameters

@@ -23,10 +23,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+import pvlib
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_METEOSWISS = REPO_ROOT / "data" / "raw" / "meteoswiss"
+METEOSWISS_METADATA = RAW_METEOSWISS / "Klimaszenarien-Raumklima_Metadata.csv"
 
 MODEL_YEAR = 2035  # nominal year of the 2020-2049 DRY files; not a leap year
 LOCAL_TZ = "Europe/Zurich"  # for plots and reports only
@@ -64,8 +67,12 @@ def load_meteoswiss(station: str, variant: str = BASE_VARIANT) -> pd.DataFrame:
         time_utc     start of the hour, UTC (raw timestamps are UTC)
         T_amb_degC   air temperature 2 m above ground [degC]   (raw: tre200h0)
         GHI_W_m2     global horizontal irradiance [W/m^2]      (raw: gls)
+        DHI_W_m2     diffuse horizontal irradiance [W/m^2]     (raw: str.diffus)
+        DNI_W_m2     direct normal irradiance [W/m^2]          (raw: str.direkt)
 
-    Both raw values are hourly means.
+    All raw values are hourly means. str.direkt is direct NORMAL irradiance:
+    GHI = DHI + DNI * cos(zenith) closes with the sun position at mid-hour
+    (checked 1 Dec 2026, see tests/test_prep.py).
     """
     path = RAW_METEOSWISS / f"{station}_{variant}.csv"
     raw = pd.read_csv(path)
@@ -85,7 +92,8 @@ def load_meteoswiss(station: str, variant: str = BASE_VARIANT) -> pd.DataFrame:
     fmt = "%m-%d %H"  # compare without the year: raw files carry 2035 or 2060
     if not (time_utc.dt.strftime(fmt).to_numpy() == expected.strftime(fmt)).all():
         raise ValueError(f"{path.name}: rows are not hourly from 1 Jan 00:00")
-    if raw[["tre200h0", "gls"]].isna().any().any():
+    raw_cols = ["tre200h0", "gls", "str.diffus", "str.direkt"]
+    if raw[raw_cols].isna().any().any():
         raise ValueError(f"{path.name}: missing temperature or irradiance values")
 
     df = pd.DataFrame(
@@ -93,10 +101,83 @@ def load_meteoswiss(station: str, variant: str = BASE_VARIANT) -> pd.DataFrame:
             "time_utc": expected,  # same hours, relabelled to MODEL_YEAR
             "T_amb_degC": raw["tre200h0"].to_numpy(),
             "GHI_W_m2": raw["gls"].to_numpy(),
+            "DHI_W_m2": raw["str.diffus"].to_numpy(),
+            "DNI_W_m2": raw["str.direkt"].to_numpy(),
         },
         index=pd.RangeIndex(1, N_HOURS + 1, name="t"),
     )
     return df
+
+
+def station_location(station: str) -> tuple[float, float, float]:
+    """(latitude [deg N], longitude [deg E], altitude [m a.s.l.]) of a station.
+
+    Read from the MeteoSwiss metadata file shipped with the dataset
+    (columns Breitengrad, Laengengrad, Stationshoehe; file is latin-1, ';').
+    """
+    meta = pd.read_csv(METEOSWISS_METADATA, sep=";", encoding="latin-1")
+    row = meta.loc[meta["Abk."] == station]
+    if len(row) != 1:
+        raise ValueError(f"station {station!r} not found in {METEOSWISS_METADATA.name}")
+    # columns 14, 17, 18 = altitude, latitude, longitude (names contain umlauts)
+    alt, lat, lon = row.iloc[0, [14, 17, 18]].astype(float)
+    return lat, lon, alt
+
+
+# --------------------------------------------------------------------------- #
+# Facade irradiance (spec 01, labels eq:costheta, eq:Ivert)                    #
+# --------------------------------------------------------------------------- #
+# Facade azimuth gamma_k, clockwise from north [deg] (spec: set K, gamma_k).
+FACADE_AZIMUTH_DEG = {"N": 0.0, "E": 90.0, "S": 180.0, "W": 270.0}
+GROUND_ALBEDO = 0.2  # rho^g [-], assumption (spec, "Weather" parameters)
+
+
+def solar_position(station: str, variant: str = BASE_VARIANT) -> pd.DataFrame:
+    """Sun position at mid-hour (t + 30 min, UTC), indexed by t = 1..8760.
+
+    Returns zenith_deg (Z) and azimuth_deg (gamma_sun, clockwise from north).
+    Mid-hour because the irradiance values are hourly means. Algorithm: NREL
+    SPA (Reda & Andreas 2004) via pvlib. ``zenith`` is the geometric zenith;
+    refraction is ignored (it only matters within ~1 deg of the horizon,
+    where the irradiance is negligible).
+    """
+    lat, lon, alt = station_location(station)
+    w = load_meteoswiss(station, variant)
+    mid_hour = pd.DatetimeIndex(w["time_utc"]) + pd.Timedelta(minutes=30)
+    sp = pvlib.solarposition.get_solarposition(
+        mid_hour, lat, lon, altitude=alt, temperature=w["T_amb_degC"].to_numpy()
+    )
+    return pd.DataFrame(
+        {"zenith_deg": sp["zenith"].to_numpy(), "azimuth_deg": sp["azimuth"].to_numpy()},
+        index=w.index,
+    )
+
+
+def facade_irradiance(
+    station: str, variant: str = BASE_VARIANT, albedo: float = GROUND_ALBEDO
+) -> pd.DataFrame:
+    """Irradiance on the four vertical facades I^vert_{s,k,t} [W/m^2].
+
+    Isotropic-sky transposition (Liu & Jordan 1963), tilt 90 deg:
+        cos(theta_k) = sin(Z) * cos(gamma_sun - gamma_k)                 (spec eq:costheta)
+        I_k = DNI * max(0, cos(theta_k)) + DHI / 2 + albedo * GHI / 2     (spec eq:Ivert)
+    The beam term is zero while the sun is below the horizon (Z >= 90 deg).
+    Returns columns I_N_W_m2, I_E_W_m2, I_S_W_m2, I_W_W_m2, index t = 1..8760.
+    """
+    w = load_meteoswiss(station, variant)
+    sun = solar_position(station, variant)
+    zen = np.radians(sun["zenith_deg"].to_numpy())
+    az_sun = np.radians(sun["azimuth_deg"].to_numpy())
+    sun_up = sun["zenith_deg"].to_numpy() < 90.0
+
+    sky_diffuse = 0.5 * w["DHI_W_m2"].to_numpy()  # half the sky dome
+    ground = 0.5 * albedo * w["GHI_W_m2"].to_numpy()  # half the ground
+    out = {}
+    for k, gamma_k in FACADE_AZIMUTH_DEG.items():
+        cos_theta = np.sin(zen) * np.cos(az_sun - np.radians(gamma_k))  # eq:costheta
+        beam = w["DNI_W_m2"].to_numpy() * np.clip(cos_theta, 0.0, None) * sun_up
+        out[f"I_{k}_W_m2"] = beam + sky_diffuse + ground  # eq:Ivert
+    return pd.DataFrame(out, index=w.index)
 
 
 # --------------------------------------------------------------------------- #
@@ -191,4 +272,9 @@ if __name__ == "__main__":
             f"{site:9} {station}: T mean {w.T_amb_degC.mean():5.1f} degC, "
             f"min {w.T_amb_degC.min():5.1f}, max {w.T_amb_degC.max():5.1f}; "
             f"GHI {w.GHI_W_m2.sum() / 1000:6.0f} kWh/m^2/a"
+        )
+        facades = facade_irradiance(station).sum() / 1000
+        print(
+            "          facades [kWh/m^2/a]: "
+            + ", ".join(f"{c[2]} {v:4.0f}" for c, v in facades.items())
         )

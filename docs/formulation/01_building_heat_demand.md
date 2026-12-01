@@ -23,6 +23,8 @@ ideal setpoint controller:
   via the CEA Swiss database (schedules shifted to UTC); setback depth (setpoint -3.0 K office
   and lab, -2.7 K hospital; cooling + the same) from CESAR-P SIA 2024 profiles; ground factor
   b_f = 0.7 (CEA, citing SIA 380/1).
+- Facade irradiance: sun position at mid-hour (NREL SPA via pvlib) and
+  isotropic-sky transposition of GHI/DHI/DNI to N/E/S/W facades.
 - Ventilation follows occupancy, plus infiltration n50/20; heat recovery
   0 (office), 0.73 (hospital), 0.68 (lab).
 - Hours that CEA marks OFF are run at the setback temperature.

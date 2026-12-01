@@ -9,4 +9,5 @@ dependencies:
   - pip
   - poetry
   - pytest
+  - pvlib        # sun position (NREL SPA) for facade irradiance, src/prep.py
   - ipykernel

@@ -9,5 +9,6 @@ dependencies:
   - pip
   - poetry
   - pytest
+  - openpyxl     # read the Pongelli archetype xlsx, src/prep.py
   - pvlib        # sun position (NREL SPA) for facade irradiance, src/prep.py
   - ipykernel

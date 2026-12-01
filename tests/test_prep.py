@@ -110,3 +110,74 @@ def test_facade_irradiance_zurich_values():
     year = prep.facade_irradiance("SMA").sum() / 1000
     assert year["I_S_W_m2"] == pytest.approx(763, abs=1)
     assert year["I_N_W_m2"] == pytest.approx(432, abs=1)
+
+
+# --------------------------------------------------------------------------- #
+# Building heat demand (spec 01)                                               #
+# --------------------------------------------------------------------------- #
+def test_gwr_geometry_s1():
+    g = prep.gwr_geometry("S1")
+    assert g["A_fp_m2"] == 469.0 and g["n_fl"] == 5
+    assert g["h_m"] == pytest.approx(3.0, abs=0.05)
+
+
+def test_gwr_geometry_s3_rounds_storeys_half_up():
+    assert prep.gwr_geometry("S3")["n_fl"] == 7  # median 6.5
+
+
+def test_cesarp_setback():
+    assert prep.cesarp_setback("office") == 3.0
+    assert prep.cesarp_setback("hospital") == 2.7
+    assert prep.cesarp_setback("lab") == 3.0  # lab uses the office profile
+
+
+def test_cea_envelope_matches_window_to_pongelli_U():
+    e = prep.cea_envelope("1971-1980")  # Pongelli U_win 1.8
+    assert e["window_type"] == "WINDOW_AS3" and e["g"] == 0.75
+    assert e["f_win"] == 0.25 and e["n50"] == 3.0
+
+
+def test_cea_schedule_utc_shift():
+    s = prep.cea_schedule_utc("office")
+    t = prep.model_time_index()
+    # Mon 1 Jan 2035, 07:00 CET = 06:00 UTC: first occupied hour (0.2)
+    i = t.get_loc(pd.Timestamp("2035-01-01 06:00", tz="UTC"))
+    assert s["occ"].iloc[i - 1] == 0.0 and s["occ"].iloc[i] == 0.2
+    assert s["chi_H"].iloc[i] == 1.0
+    # Mon 2 Jul 2035, 07:00 CEST = 05:00 UTC
+    j = t.get_loc(pd.Timestamp("2035-07-02 05:00", tz="UTC"))
+    assert s["occ"].iloc[j] == 0.2 and s["occ"].iloc[j - 1] == 0.0
+    # Sat 6 Jan 2035: office unoccupied, heating OFF -> setback (chi = 0)
+    k = t.get_loc(pd.Timestamp("2035-01-06 10:00", tz="UTC"))
+    assert s["occ"].iloc[k] == 0.0 and s["chi_H"].iloc[k] == 0.0
+
+
+@pytest.fixture(scope="module")
+def s1_zurich():
+    return prep.simulate_heat_demand("S1", "SMA")
+
+
+def test_simulation_limits_respected(s1_zurich):
+    prof, s = s1_zurich
+    assert len(prof) == 8760 and (prof[["Q_H_kW", "Q_C_kW", "Q_DHW_kW"]] >= 0).all().all()
+    assert prof["Q_H_kW"].max() <= s["Q_H_max_kW"] + 1e-9
+    assert prof["Q_C_kW"].max() <= s["Q_C_max_kW"] + 1e-9
+    # heating and cooling never in the same hour
+    assert ((prof["Q_H_kW"] > 0) & (prof["Q_C_kW"] > 0)).sum() == 0
+
+
+def test_ideal_controller_keeps_band():
+    prof, _ = prep.simulate_heat_demand("S1", "SMA", power_limits=False)
+    T_end = prof["T_in_degC"].shift(-1).iloc[:-1]
+    assert (T_end >= prof["theta_H_degC"].iloc[:-1] - 1e-6).all()
+    assert (T_end <= prof["theta_C_degC"].iloc[:-1] + 1e-6).all()
+
+
+def test_dhw_annual_volume(s1_zurich):
+    prof, s = s1_zurich
+    use = s["use"]["office"]
+    persons = s["A_E_m2"] / use["a_p"]
+    # 2035 has 261 weekdays. The hours cut off by the UTC shift (local 00:00 on
+    # 1 Jan 2035 and 1 Jan 2036) have no hot-water draw in the office schedule.
+    expected = prep.RHO_C_WATER * use["v_dhw"] * persons * 50.0 * 261  # Eqs. VDHW, QDHW
+    assert prof["Q_DHW_kW"].sum() == pytest.approx(expected, rel=1e-9)

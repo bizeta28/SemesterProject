@@ -3,6 +3,15 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · spec 01 (data) · Pongelli building archetypes
+- **Changed:** README for `data/raw/pongelli/` (supplementary material of Pongelli
+  et al. 2023, CC BY, committed unmodified): file contents, values spec 01 takes
+  (MFH 1971–1980 medians, sensitivity 2011–2019), caveats, SHA-256 hashes. Row added
+  to `data/README.md`.
+- **Tested:** values in the README read from the xlsx by script.
+- **Open issues:** loaders in `src/prep.py` not written yet; window/ERA ratio is
+  likely a certificate default; validation benchmark still open.
+
 ## 2026-12-01 · spec 01 (data) · CEA Swiss database files
 - **Changed:** added 8 unmodified files from the CEA Swiss database (commit
   6689057, MIT) plus its LICENSE to `data/raw/cea/`, with a README listing what

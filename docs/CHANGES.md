@@ -3,15 +3,15 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
-## 2026-12-01 · docs/formulation/01_building_heat_demand.md · facade irradiance (Eq. 9-10)
+## 2026-12-01 · docs/formulation/01_building_heat_demand.md · facade irradiance (Eq. 10-11)
 - **Changed:** spec: sun position at mid-hour (NREL SPA via pvlib) and
   isotropic-sky transposition to vertical N/E/S/W facades, new parameters
-  (station coordinates, facade azimuths, ground albedo 0.2), sources; later
-  equations renumbered (now Eq. 1-23). Code: `load_meteoswiss` also returns
+  (station coordinates, facade azimuths, ground albedo 0.2), sources (merged
+  with the same-day spec revision; equations now 1-26). Code: `load_meteoswiss` also returns
   `DHI_W_m2` and `DNI_W_m2`; new `station_location`, `solar_position` and
   `facade_irradiance` in `src/prep.py`; `pvlib` added to `environment.yml`.
 - **Tested:** `pytest tests/test_prep.py` (16 passed): DNI closure
-  GHI = DHI + DNI cos Z (median 1.00 at all three stations), Eq. 9-10 equal
+  GHI = DHI + DNI cos Z (median 1.00 at all three stations), Eq. 10-11 equal
   pvlib's isotropic model whenever the sun is up, annual totals ordered
   S > E/W > N. Annual facade totals [kWh/m²], base variant:
   SMA N 432 / E 595 / S 763 / W 657; LUG 452 / 627 / 880 / 706;
@@ -20,6 +20,19 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   lower, north about 17% higher (SMA S 763 vs 819, N 432 vs 362); Perez is the
   planned sensitivity. 8 hours a year with the sun just below the horizon at
   mid-hour but DNI > 0 get no beam term (spec choice). Albedo 0.2 is an assumption.
+
+## 2026-12-01 · spec 01 (revision) · building heat demand formulation
+- **Changed:** `docs/formulation/01_building_heat_demand.{tex,md}` revised after
+  reading the CEA Swiss database (commit 6689057). Window area from window/ERA
+  ratio (f_win dropped); ventilation follows occupancy plus infiltration n50/20,
+  with heat recovery by use type; use types as a set with floor-area shares (S3 =
+  70 % office + 30 % lab); schedule OFF hours run at setback; DHW normalised per
+  reference weekday; UA calibration replaced by validation against a benchmark;
+  synthetic geometry (square footprint).
+- **Tested:** documentation only; LaTeX not compiled here (no TeX installation),
+  braces and equation references checked by script.
+- **Open issues:** setback temperatures, ground reduction factor and validation
+  benchmark need sources; process loads excluded pending review.
 
 ## 2026-11-30 · docs/formulation/01_building_heat_demand.md · heat demand spec (draft)
 - **Changed:** added the draft formulation for hourly building heat demand

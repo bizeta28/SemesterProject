@@ -15,7 +15,7 @@ attribution; cite the article above.
 
 | File | Content | Used? |
 |---|---|---|
-| `Multi Family House.xlsx` | 9 sheets, one per construction period (before 1919 … 2011–2019). For each variable: sample count, 25th percentile, median, 75th percentile. Variables: ERA, form factor, floors, floor height, U-values and surfaces of roof, walls, windows, floor; window-to-ERA ratio; final energy for heating and DHW (kWh/m²); counts by construction type (heavy/medium/light) and by heating energy source | Yes: U-values, window/ERA ratio, construction type (spec 01) |
+| `Multi Family House.xlsx` | 9 sheets, one per construction period (before 1919 … 2011–2019). For each variable: sample count, 25th percentile, median, 75th percentile. Variables: ERA, form factor, floors, floor height, U-values and surfaces of roof, walls, windows, floor; window-to-ERA ratio; final energy for heating and DHW (kWh/m²); counts by construction type (heavy/medium/light) and by heating energy source | Yes: U-values, construction type (spec 01) |
 | `Single Family House.xlsx` | Same layout for single-family houses | No |
 | `Building Archetypes description sheets.pdf` | Figures S1–S9: one datasheet per period, SFH and MFH side by side (same values as the xlsx, plus shares) | Reference only |
 
@@ -29,7 +29,7 @@ Base case 1971–1980 (decided 1 Dec 2026); sensitivity: sheet `2011-2019`.
 | Roof: U-value | 0.49 W/(m²·K) | U^roof |
 | Floors: U-value | 1.00 W/(m²·K) | U^floor |
 | Windows: U-value | 1.8 W/(m²·K) | U^win |
-| Window to ERA ratio | 0.16 | r^win |
+| Window to ERA ratio | 0.16 | not used (shallow flats; gives 60–71 % glazing on deep S2/S3). Window-to-wall ratio comes from CEA |
 | Construction type counts (Heavy 2273 / Medium 873 / Light 26 / Very light 3) | heavy | construction class m (0.5 MJ/(m²·K), SIA 380/1) |
 
 `src/prep.py` reads these values from the xlsx; nothing is copied by hand.

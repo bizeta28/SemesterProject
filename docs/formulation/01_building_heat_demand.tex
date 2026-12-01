@@ -64,7 +64,7 @@ A^{\mathrm{fp}}_b & Footprint area, GWR median of \texttt{GAREA}, Eq.~\eqref{eq:
 n^{\mathrm{fl}}_b & Number of storeys, GWR median of \texttt{GASTW}, Eq.~\eqref{eq:gwr} & --\\
 h_b & Storey height (gross, floor to floor), GWR median of $\texttt{GVOL}/(\texttt{GAREA}\cdot\texttt{GASTW})$, Eq.~\eqref{eq:gwr} & m\\
 P_b & Footprint perimeter, $P_b = 4\sqrt{A^{\mathrm{fp}}_b}$ (square footprint) & m\\
-r^{\mathrm{win}}_{b} & Window area per energy reference area, from the archetype of the construction period & --\\
+f^{\mathrm{win}}_{b} & Window-to-wall ratio (window share of the gross facade), CEA by construction period, same for all orientations (1971--1980: 0.25; no source in CEA) & --\\
 \phi_{b,k} & Share of facade area facing orientation $k$; $\phi_{b,k}=0.25$ (square footprint) & --\\
 \bottomrule
 \end{longtable}
@@ -78,7 +78,7 @@ U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Th
 b^{\mathrm{f}}_b & Reduction factor for heat loss to ground, $0.7$ (CEA, citing SIA\,380/1) & --\\
 n^{50}_b & Air change rate at 50\,Pa pressure difference & 1/h\\
 c_{m} & Specific heat capacity of class $m$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
-g_b & Solar energy transmittance of glazing & --\\
+g_b & Total solar energy transmittance of the glazing, from the CEA Swiss window type (\texttt{WINDOW\_AS1}--\texttt{AS7}) whose $U$ is closest to $U^{\mathrm{wd}}_b$ (1971--1980: \texttt{AS3}, $g=0.75$) & --\\
 F^{\mathrm{sh}}_b & Frame and shading reduction factor, constant, $F^{\mathrm{sh}}_b = 1 - F^{\mathrm{F}}$ (no movable shading, so cooling is an upper bound) & --\\
 \bottomrule
 \end{longtable}
@@ -112,7 +112,7 @@ v^{\mathrm{DHW}}_u & DHW volume per person and occupied day & L/(person$\cdot$d)
 \rho c_{\mathrm{w}} & Volumetric heat capacity of water, $1.16\cdot 10^{-3}$ & kWh/(L$\,$K)\\
 \vartheta^{\mathrm{hw}},\,\vartheta^{\mathrm{cw}} & Hot and cold water temperature, $60$ and $10$ & $^\circ$C\\
 N^{\mathrm{inf}} & Leakage-to-infiltration divisor, $20$ (sensitivity $10$ to $30$) & --\\
-\bar p^{\mathrm{H}}_b & Specific heating power limit (optional) & W/m$^2$\\
+\dot Q^{\mathrm{H,max}}_b,\ \dot Q^{\mathrm{C,max}}_b & Heating and cooling power limits (design loads), Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax} & kW\\
 q^{\mathrm{ref}}_b & Benchmark annual space-heating demand, used only for validation & kWh/(m$^2\,$a)\\
 \bottomrule
 \end{longtable}
@@ -138,7 +138,7 @@ Each median uses only the buildings where all fields it needs are filled and pos
 \begin{align}
 A^{\mathrm{E}}_b &= 0.85\, A^{\mathrm{fp}}_b\, n^{\mathrm{fl}}_b && \text{energy reference area [m$^2$]} \label{eq:AE}\\
 A^{\mathrm{fac}}_b &= P_b\, h_b\, n^{\mathrm{fl}}_b && \text{gross facade area [m$^2$]} \label{eq:Afac}\\
-A^{\mathrm{wd}}_b &= r^{\mathrm{win}}_b\, A^{\mathrm{E}}_b, \qquad A^{\mathrm{wl}}_b = A^{\mathrm{fac}}_b - A^{\mathrm{wd}}_b && \text{[m$^2$]} \label{eq:Awin}\\
+A^{\mathrm{wd}}_b &= f^{\mathrm{win}}_b\, A^{\mathrm{fac}}_b, \qquad A^{\mathrm{wl}}_b = A^{\mathrm{fac}}_b - A^{\mathrm{wd}}_b && \text{[m$^2$]} \label{eq:Awin}\\
 A^{\mathrm{r}}_b &= A^{\mathrm{f}}_b = A^{\mathrm{fp}}_b, \qquad V_b = A^{\mathrm{fp}}_b\, h_b\, n^{\mathrm{fl}}_b && \text{[m$^2$], [m$^3$]} \label{eq:Aroof}
 \end{align}
 A building with $A^{\mathrm{wd}}_b > A^{\mathrm{fac}}_b$ is invalid and must be rejected by the code.
@@ -201,11 +201,16 @@ T^{\mathrm{free}}_{b,t}\in\R &: \text{indoor temperature at the end of hour } t 
 For all $b\in\Bset$ and $t\in\Tset$, in this order:
 \begin{align}
 T^{\mathrm{free}}_{b,t} &= T^{\mathrm{in}}_{b,t} + \frac{\Delta t}{C_b}\Big[\dot Q^{\mathrm{int}}_{b,t} + \dot Q^{\mathrm{sol}}_{b,t} - UA_{b,t}\big(T^{\mathrm{in}}_{b,t} - T^{\mathrm{amb}}_{s(b),t}\big)\Big] \label{eq:Tfree}\\[4pt]
-\dot Q^{\mathrm{H}}_{b,t} &= \min\Big\{\, 10^{-3}\bar p^{\mathrm{H}}_b A^{\mathrm{E}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(\theta^{\mathrm{H}}_{b,t} - T^{\mathrm{free}}_{b,t}\big)\big\}\Big\} \label{eq:QH}\\[4pt]
-\dot Q^{\mathrm{C}}_{b,t} &= \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(T^{\mathrm{free}}_{b,t} - \theta^{\mathrm{C}}_{b,t}\big)\big\} \label{eq:QC}\\[4pt]
+\dot Q^{\mathrm{H}}_{b,t} &= \min\Big\{\, \dot Q^{\mathrm{H,max}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(\theta^{\mathrm{H}}_{b,t} - T^{\mathrm{free}}_{b,t}\big)\big\}\Big\} \label{eq:QH}\\[4pt]
+\dot Q^{\mathrm{C}}_{b,t} &= \min\Big\{\, \dot Q^{\mathrm{C,max}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(T^{\mathrm{free}}_{b,t} - \theta^{\mathrm{C}}_{b,t}\big)\big\}\Big\} \label{eq:QC}\\[4pt]
 T^{\mathrm{in}}_{b,t+1} &= T^{\mathrm{free}}_{b,t} + \frac{\Delta t}{C_b}\big(\dot Q^{\mathrm{H}}_{b,t} - \dot Q^{\mathrm{C}}_{b,t}\big) \label{eq:Tnext}
 \end{align}
-Without the power limit ($\bar p^{\mathrm{H}}_b=\infty$), \eqref{eq:QH}--\eqref{eq:Tnext} keep $T^{\mathrm{in}}_{b,t+1}\in[\theta^{\mathrm{H}}_{b,t},\theta^{\mathrm{C}}_{b,t}]$ exactly (ideal controller).
+Without the limits, \eqref{eq:QH}--\eqref{eq:Tnext} would keep $T^{\mathrm{in}}_{b,t+1}\in[\theta^{\mathrm{H}}_{b,t},\theta^{\mathrm{C}}_{b,t}]$ exactly (ideal controller). Because the single node holds the whole building mass, an ideal controller moves it by the full setback depth in one hour after every setback period (S1: about 830\,kW, 76\,\% of the annual heating in those hours). The heating and cooling plant is therefore limited to its design load:
+\begin{align}
+\dot Q^{\mathrm{H,max}}_b &= \max_{t\in\Tset} UA_{b,t}\,\big(\theta^{\mathrm{H,set}}_u - \min_{t\in\Tset} T^{\mathrm{amb}}_{s(b),t}\big) && \text{[kW]} \label{eq:QHmax}\\
+\dot Q^{\mathrm{C,max}}_b &= \max\Big\{0,\ \max_{t\in\Tset}\Big[UA_{b,t}\big(T^{\mathrm{amb}}_{s(b),t} - \theta^{\mathrm{C,set}}_u\big) + \dot Q^{\mathrm{int}}_{b,t} + \dot Q^{\mathrm{sol}}_{b,t}\Big]\Big\} && \text{[kW]} \label{eq:QCmax}
+\end{align}
+with $u$ the use type with the largest share. The heating limit is the steady-state load at the occupied setpoint in the coldest hour, without gains (heating design does not credit gains); the cooling limit is the largest steady-state load at the occupied setpoint over the year, with the gains of that hour. With the limits the setpoint is recovered over several hours after a setback, so $T^{\mathrm{in}}$ can lie below $\theta^{\mathrm{H}}$ (or above $\theta^{\mathrm{C}}$) for a few hours; the code reports the number of hours with a deviation above 0.5\,K. This is plant saturation; it does not model the lag between air and mass, which a two-node model would.
 Equation~\eqref{eq:Tfree} is an explicit Euler step of
 \begin{equation}
 C_b\,\frac{\mathrm{d}T^{\mathrm{in}}_b}{\mathrm{d}t} = \dot Q^{\mathrm{H}}_b - \dot Q^{\mathrm{C}}_b + \dot Q^{\mathrm{int}}_b + \dot Q^{\mathrm{sol}}_b - UA_{b}(t)\big(T^{\mathrm{in}}_b - T^{\mathrm{amb}}_{s(b)}\big), \label{eq:ode}
@@ -253,12 +258,12 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item Single-node balance \eqref{eq:ode}: REHO documentation (EPFL IPESE), \emph{Building Model}, Eq.~(4); Zapparoli et al., \emph{Sci.\ Data} 12, 1491 (2025), \emph{Heat pumps data}, Eq.~(6), \href{https://doi.org/10.1038/s41597-025-05830-y}{doi:10.1038/s41597-025-05830-y}.
 \item $A^{\mathrm{E}}$ factor 0.85 and $H^{\mathrm{T}}$ form: Schneeberger et al., \emph{18. Symposium Energieinnovation}, TU Graz (2024), Sec.~2.2, Eq.~(4), p.~5--6, citing SN~504380:2022.
 \item $c_m = 0.1/0.3/0.5$\,MJ/(m$^2$K): Zapparoli et al.\ (2025), Eq.~(4), citing Pongelli et al., \emph{Buildings} 13(1), 40 (2023).
-\item U-values and window/ERA ratio $r^{\mathrm{win}}$ by construction period: Pongelli et al.\ (2023), multi-family archetype (used as proxy for non-residential buildings).
-\item Use parameters, schedules, $g$ and $F^{\mathrm{F}}$, $n^{50}$ by construction period: City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters derived from SIA 2024 (2015), room types listed in \texttt{schedule\_references.txt}.
+\item U-values by construction period: Pongelli et al.\ (2023), multi-family archetype (used as proxy for non-residential buildings). Pongelli's window/ERA ratio is not used: it describes shallow flats and gives 60--71\,\% glazing on the deep S2 and S3 buildings.
+\item Use parameters, schedules, $f^{\mathrm{win}}$ and $n^{50}$ by construction period, $g$ and $F^{\mathrm{F}}$ by window type (matching rule above is ours; CEA's own 1971--1980 type is single glazing, inconsistent with $U^{\mathrm{wd}}=1.8$): City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters derived from SIA 2024 (2015), room types listed in \texttt{schedule\_references.txt}.
 \item Infiltration $n^{\mathrm{inf}} = n^{50}/20$: Hurel \& Leprince, AIVC Ventilation Information Paper 46 (2023), Sec.~2.2.
 \item Heat recovery efficiencies 0.73 and 0.68 (run-around coil): Commission Regulation (EU) No 1253/2014, Annex~III, point~2 (minimum values for non-residential ventilation units from 2018).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
-\item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
+\item Power limits \eqref{eq:QHmax}--\eqref{eq:QCmax}: own definition (steady-state design load). Precedent for limiting heating power in a 1R1C model: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001). Source for the design-load definition still to be added (heating: SIA~384/2 or EN~12831, not checked).
 \item Sun position: Reda and Andreas, \emph{Solar Energy} 76, 577--589 (2004), \href{https://doi.org/10.1016/j.solener.2003.12.003}{doi:10.1016/j.solener.2003.12.003}, as implemented in pvlib python: Holmgren et al., \emph{J.\ Open Source Softw.} 3(29), 884 (2018), \href{https://doi.org/10.21105/joss.00884}{doi:10.21105/joss.00884}.
 \item Isotropic-sky transposition \eqref{eq:Ivert}: Liu and Jordan, \emph{Solar Energy} 7, 53--74 (1963), \href{https://doi.org/10.1016/0038-092X(63)90006-9}{doi:10.1016/0038-092X(63)90006-9}. Known bias: it underestimates irradiance on sun-facing facades on clear days (no circumsolar or horizon brightening); the Perez model is the sensitivity check.
 \item Footprint, storeys, storey height: Federal Statistical Office (BFS), Federal Register of Buildings and Dwellings (GWR), public data (level A), free use with attribution, downloaded 1 Dec 2026.

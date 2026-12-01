@@ -13,9 +13,12 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Tested:** `pytest tests --ignore=tests/test_main.py` (41 passed);
   `python src/prep.py`. Zurich heat / cool [kWh/(m² a)]: S2 16.1 -> 68.7 /
   29.6 -> 14.6; S3 18.2 -> 42.5 / 19.3 -> 13.0; S1 unchanged.
-- **Open issues:** CEA airflows (`Ve_lsp`) are still applied as if the building
-  were mechanically ventilated, while CEA's period archetype says window
-  ventilation. Whether 1970s Swiss clinics and labs have heat recovery today is
+- **Open issues:** CEA window ventilation delivers the same required airflow as
+  mechanical ventilation (`m_ve_window = max(m_ve_required - m_ve_inf, 0)`,
+  `cea/demand/ventilation_air_flows_simple.py`), so with eta_HR = 0 the base case
+  matches CEA thermally, except that spec 01 adds infiltration on top of the
+  occupancy airflow while CEA tops up. CEA assigns ventilation by period, not use
+  type; whether 1970s Swiss clinics and labs have heat recovery today is
   unverified (question for supervisors).
 
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · 1R1C heat demand simulation, power limits, window inputs

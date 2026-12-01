@@ -21,6 +21,7 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
     expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
     expected += [f"01_inputs/heat_demand/{v}/{k}.png" for k in (
         "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich")]
+    expected += [f"01_inputs/heat_demand/{v}/annual_demand_{s}.png" for s in ("S1", "S2", "S3")]
     assert names == sorted(expected)
     assert (tmp_path / "03_report").is_dir()
 

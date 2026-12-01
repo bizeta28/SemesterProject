@@ -51,6 +51,7 @@ PLOT_MEAN_DAYS = True
 # Building heat demand, spec 01 (src/prep.simulate_heat_demand)
 PLOT_HEAT_BALANCE = True  # annual energy balance, all 9 buildings
 PLOT_HEAT_MONTHLY = True  # monthly heating / cooling / DHW per scenario and site
+PLOT_HEAT_ANNUAL = True  # hourly heating / cooling / DHW over the year, one figure per scenario
 PLOT_HEAT_WEEKS = True  # winter, transition and summer week, Zurich
 PLOT_HEAT_SENSITIVITY = True  # one-at-a-time tornado of annual heating, Zurich
 
@@ -363,13 +364,14 @@ MONTHS = "JFMAMJJASOND"
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
-def _heat_footnote(variant: str) -> str:
+def _heat_footnote(variant: str, per_m2: bool = True) -> str:
     """Model and base case, printed under every heat-demand figure."""
     return (
         "1R1C model, spec docs/formulation/01_building_heat_demand (src/prep.py). Base case: "
         f"weather {variant}, envelope {prep.BASE_PERIOD}, design-load power limits, "
         "heat recovery 0.\n"
-        "Per m² energy reference area (ERA). Shown in local time (Europe/Zurich)."
+        + ("Per m² energy reference area (ERA). " if per_m2 else "Per building [kW]. ")
+        + "Shown in local time (Europe/Zurich)."
     )
 
 
@@ -496,6 +498,39 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
     _site_legend(fig, neutral)
     _finish(fig, out, "monthly_demand", _heat_footnote(variant)
             + " DHW row: own y axis per scenario; the three sites coincide.")
+
+
+def plot_heat_annual(runs: dict, variant: str, out: Path) -> None:
+    """Hourly demand over the whole year [kW], one figure per scenario.
+
+    Rows = heating, cooling, DHW; columns = sites. In kW per building, i.e.
+    the values ehubx will get as demand. Same y axis per row across sites.
+    """
+    rows = {"Space heating": "Q_H_kW", "Space cooling": "Q_C_kW", "DHW": "Q_DHW_kW"}
+    sites = list(prep.SITE_STATIONS)
+    for scenario in SCENARIOS:
+        fig, axes = plt.subplots(3, 3, figsize=(13, 8), sharex=True, sharey="row")
+        for j, site in enumerate(sites):
+            prof, p = runs[(scenario, site)]
+            x = prof.index.tz_localize(None)  # local wall-clock time for the date axis
+            c = ec.scenario_site_color(scenario, site)
+            for i, (label, col) in enumerate(rows.items()):
+                ax = axes[i, j]
+                ax.plot(x, prof[col], color=c, lw=0.3, zorder=2)
+                total = prof[col].sum() * prep.DT_H / 1e3  # [MWh/a]
+                ax.text(0.98, 0.95, f"{total:,.0f} MWh/a, peak {prof[col].max():,.0f} kW",
+                        transform=ax.transAxes, ha="right", va="top", fontsize=8, zorder=5,
+                        bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.85, "pad": 1.5})
+                _fmt_annual_ax(ax)
+                ax.set_ylim(bottom=0)
+                if j == 0:
+                    ax.set_ylabel(f"{label}\n[kW]")
+            axes[0, j].set_title(f"{site}, ERA {p['A_E_m2']:,.0f} m²", color=c)
+        for ax in axes[-1]:
+            ax.tick_params(axis="x", labelsize=7)
+        fig.suptitle(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO[scenario])
+        _finish(fig, out, f"annual_demand_{scenario}", _heat_footnote(variant, per_m2=False),
+                top=0.96)
 
 
 def _week_start(index: pd.DatetimeIndex, month: int, day: int) -> int:
@@ -635,12 +670,14 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_ghi(data, variant, weather_dir)
         if PLOT_MEAN_DAYS:
             plot_mean_days(data, variant, weather_dir)
-        if PLOT_HEAT_BALANCE or PLOT_HEAT_MONTHLY or PLOT_HEAT_WEEKS:
+        if PLOT_HEAT_BALANCE or PLOT_HEAT_MONTHLY or PLOT_HEAT_ANNUAL or PLOT_HEAT_WEEKS:
             runs = load_heat_demand(variant)
         if PLOT_HEAT_BALANCE:
             plot_heat_balance(runs, variant, heat_dir)
         if PLOT_HEAT_MONTHLY:
             plot_heat_monthly(runs, variant, heat_dir)
+        if PLOT_HEAT_ANNUAL:
+            plot_heat_annual(runs, variant, heat_dir)
         if PLOT_HEAT_WEEKS:
             plot_heat_weeks(runs, variant, heat_dir)
         if PLOT_HEAT_SENSITIVITY:

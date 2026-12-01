@@ -3,6 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · annual demand figure
+- **Changed:** `src/plotting.py`: `annual_demand_<S1|S2|S3>`, hourly space
+  heating, space cooling and DHW over the year per building in kW (the values
+  ehubx will get), one figure per scenario, sites as columns, annual total and
+  peak printed per panel. Profiles are still computed on the fly; nothing is
+  written to disk yet (demands.csv writer waits for hub/ec ids and the choice
+  of heat carriers).
+- **Tested:** `pytest tests/test_plotting.py` (expected PNG list extended).
+- **Open issues:** none new.
+
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · heat-demand figures in plotting.py
 - **Changed:** `src/plotting.py` gets four input figures of the spec 01 base case,
   written to `figures/01_inputs/heat_demand/<variant>/` (not committed):

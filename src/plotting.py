@@ -488,6 +488,10 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
     for ax in axes.flat:
         _fmt_ax(ax)
         ax.set_ylim(bottom=0)
+    for ax in axes[2]:
+        # DHW barely varies, so its line would hug the top of an axis from 0;
+        # axis 0 to 2x the maximum puts it mid-height and keeps zero visible
+        ax.set_ylim(0, 2 * max(line.get_ydata().max() for line in ax.get_lines()))
     neutral = {site: ec.oklch(L, 0.0, ec.ANCHOR["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
     _site_legend(fig, neutral)
     _finish(fig, out, "monthly_demand", _heat_footnote(variant)

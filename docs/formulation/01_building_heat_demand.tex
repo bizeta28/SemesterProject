@@ -37,7 +37,7 @@ All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\De
 \end{align*}
 Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a construction class $m(b)\in\mathcal{M}$ and floor-area shares $w_{b,u}\ge 0$ of each use type, $\sum_{u\in\Uset} w_{b,u}=1$.
 Base case: S1 office $w=1$ office; S2 clinic $w=1$ hospital; S3 research building $w = 0.7$ office $+\,0.3$ lab (assumed shares; sensitivity: lab share $0$ to $0.5$).
-The reference building is synthetic: one per scenario, identical at the three sites.
+The reference building is synthetic: one per scenario, identical at the three sites. Its footprint, storeys and storey height are medians of real buildings in the building register (Eq.~\eqref{eq:gwr}).
 
 \section{Parameters}
 
@@ -57,9 +57,9 @@ I^{\mathrm{vert}}_{s,k,t} & Irradiance on a vertical facade with orientation $k$
 \toprule
 \text{Symbol} & Description & Unit\\
 \midrule
-A^{\mathrm{fp}}_b & Footprint area (chosen) & m$^2$\\
-n^{\mathrm{fl}}_b & Number of storeys (chosen) & --\\
-h_b & Storey height (chosen) & m\\
+A^{\mathrm{fp}}_b & Footprint area, GWR median of \texttt{GAREA}, Eq.~\eqref{eq:gwr} & m$^2$\\
+n^{\mathrm{fl}}_b & Number of storeys, GWR median of \texttt{GASTW}, Eq.~\eqref{eq:gwr} & --\\
+h_b & Storey height (gross, floor to floor), GWR median of $\texttt{GVOL}/(\texttt{GAREA}\cdot\texttt{GASTW})$, Eq.~\eqref{eq:gwr} & m\\
 P_b & Footprint perimeter, $P_b = 4\sqrt{A^{\mathrm{fp}}_b}$ (square footprint) & m\\
 r^{\mathrm{win}}_{b} & Window area per energy reference area, from the archetype of the construction period & --\\
 \phi_{b,k} & Share of facade area facing orientation $k$; $\phi_{b,k}=0.25$ (square footprint) & --\\
@@ -115,6 +115,15 @@ q^{\mathrm{ref}}_b & Benchmark annual space-heating demand, used only for valida
 \end{longtable}
 
 \section{Derived quantities}
+
+\paragraph{Geometry inputs from the building register (once per use type).}
+$A^{\mathrm{fp}}_b$, $n^{\mathrm{fl}}_b$ and $h_b$ are medians over real buildings in the Federal Register of Buildings and Dwellings (GWR, public data, raw and not imputed). Let $\mathcal{G}_b$ be the GWR buildings that are existing (\texttt{GSTAT} 1004), built 1971--1980 (\texttt{GBAUP} 8015), in the cantons ZH, TI and VD, and of the GWR class matching the scenario's use: S1 office \texttt{GKLAS} 1220, S2 hospital 1264, S3 school, university and research 1263. Then
+\begin{align}
+A^{\mathrm{fp}}_b = \operatorname*{median}_{i\in\mathcal{G}_b} \texttt{GAREA}_i, \qquad
+n^{\mathrm{fl}}_b = \operatorname*{median}_{i\in\mathcal{G}_b} \texttt{GASTW}_i, \qquad
+h_b = \operatorname*{median}_{i\in\mathcal{G}_b} \frac{\texttt{GVOL}_i}{\texttt{GAREA}_i\, \texttt{GASTW}_i} \label{eq:gwr}
+\end{align}
+Each median uses only the buildings where all fields it needs are filled and positive; $h_b$ additionally drops values outside $2$ to $6$\,m as implausible. The number of buildings behind each median is reported. $n^{\mathrm{fl}}_b$ is rounded to an integer. The pooled median over the three cantons keeps the building identical at the three sites. Caveats: \texttt{GVOL} follows SIA~416 and may include basements, so $h_b$ can be biased high; class 1263 mixes schools with research buildings.
 
 \paragraph{Geometry (once per building).}
 \begin{align}
@@ -234,6 +243,7 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item Heat recovery efficiencies 0.73 and 0.68 (run-around coil): Commission Regulation (EU) No 1253/2014, Annex~III, point~2 (minimum values for non-residential ventilation units from 2018).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
 \item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
+\item Footprint, storeys, storey height: Federal Statistical Office (BFS), Federal Register of Buildings and Dwellings (GWR), public data (level A), free use with attribution, downloaded 1 Dec 2026.
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
 \end{itemize}
 

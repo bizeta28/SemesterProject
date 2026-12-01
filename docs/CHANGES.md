@@ -3,6 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · spec 01 (revision) · geometry from the building register
+- **Changed:** footprint, storeys and storey height are no longer free choices: they
+  are medians over existing GWR buildings of the matching class (office 1220, hospital
+  1264, school/university/research 1263), built 1971–1980, cantons ZH, TI, VD; storey
+  height = GVOL / (GAREA · GASTW). New Eq. (gwr), source added.
+- **Tested:** documentation only; not compiled here. First ZH numbers computed on the
+  raw GWR file (office n = 547: 478 m², 5 storeys, 3.0 m).
+- **Open issues:** TI and VD downloads pending; GVOL may include basements; class 1263
+  mixes schools and research buildings. Setback temperatures and b_f still to confirm.
+
 ## 2026-12-01 · spec 01 (data) · Pongelli building archetypes
 - **Changed:** README for `data/raw/pongelli/` (supplementary material of Pongelli
   et al. 2023, CC BY, committed unmodified): file contents, values spec 01 takes

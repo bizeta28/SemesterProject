@@ -21,6 +21,15 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   planned sensitivity. 8 hours a year with the sun just below the horizon at
   mid-hour but DNI > 0 get no beam term (spec choice). Albedo 0.2 is an assumption.
 
+## 2026-12-01 · spec 01 (data) · CEA Swiss database files
+- **Changed:** added 8 unmodified files from the CEA Swiss database (commit
+  6689057, MIT) plus its LICENSE to `data/raw/cea/`, with a README listing what
+  each file feeds in spec 01, what is deliberately not used, and SHA-256 hashes.
+  Row added to `data/README.md`.
+- **Tested:** hashes of the committed files match an independent download from
+  the same commit and the copy on the local machine.
+- **Open issues:** loaders in `src/prep.py` not written yet; n50 unsourced in CEA.
+
 ## 2026-12-01 · spec 01 (revision) · building heat demand formulation
 - **Changed:** `docs/formulation/01_building_heat_demand.{tex,md}` revised after
   reading the CEA Swiss database (commit 6689057). Window area from window/ERA

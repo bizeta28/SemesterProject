@@ -72,7 +72,7 @@ r^{\mathrm{win}}_{b} & Window area per energy reference area, from the archetype
 \text{Symbol} & Description & Unit\\
 \midrule
 U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Thermal transmittance of walls, windows, roof, floor & W/(m$^2$K)\\
-b^{\mathrm{f}}_b & Reduction factor for heat loss to ground, $0.5$ (TABULA) & --\\
+b^{\mathrm{f}}_b & Reduction factor for heat loss to ground, $0.7$ (CEA, citing SIA\,380/1; sensitivity $0.5$, TABULA) & --\\
 n^{50}_b & Air change rate at 50\,Pa pressure difference & 1/h\\
 c_{m} & Specific heat capacity of class $m$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
 g_b & Solar energy transmittance of glazing & --\\
@@ -249,7 +249,7 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
 \item Footprint, storeys, storey height: Federal Statistical Office (BFS), Federal Register of Buildings and Dwellings (GWR), public data (level A), free use with attribution, downloaded 1 Dec 2026.
 \item Setback depth $\Delta\theta^{\mathrm{sb}}_u$: CESAR-P (Empa, \texttt{hues-platform/cesar-p-core}, commit \texttt{24a7b90}, AGPL-3.0), \texttt{SIA2024\_OFFICE\_nominal.csvy} and \texttt{SIA2024\_HOSPITAL\_nominal.csvy}, derived from SIA 2024 (2016).
-\item Ground reduction factor $b^{\mathrm{f}} = 0.5$: Loga \& Diefenbach, \emph{TABULA Calculation Method}, IWU (2013), Table~2, p.~9 (floor on soil or towards unheated cellar).
+\item Ground reduction factor $b^{\mathrm{f}} = 0.7$: CEA, \texttt{cea/demand/constants.py} (\texttt{B\_F}), commit \texttt{6689057}, stated there as ``according to values of SIA 380/1'' (edition and table not given; SIA 380/1 not checked, paywalled). Sensitivity $0.5$: Loga \& Diefenbach, \emph{TABULA Calculation Method}, IWU (2013), Table~2, p.~9 (floor on soil or towards unheated cellar).
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
 \end{itemize}
 

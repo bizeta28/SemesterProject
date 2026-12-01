@@ -458,8 +458,16 @@ def plot_heat_balance(runs: dict, variant: str, out: Path) -> None:
 
 
 def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
-    """Monthly space heating (top, with DHW) and space cooling (bottom)."""
-    fig, axes = plt.subplots(2, 3, figsize=(12, 6.5), sharex=True, sharey="row")
+    """Monthly space heating, space cooling and DHW, one row each.
+
+    Heating and cooling rows share their y axis across scenarios. The DHW row
+    does not: S2 (hospital) uses ~18x more DHW per m² than S1/S3 (office, lab),
+    which would flatten their lines to zero on a common axis.
+    """
+    fig, axes = plt.subplots(3, 3, figsize=(12, 8.5), sharex=True)
+    for row in (0, 1):
+        for ax in axes[row, 1:]:
+            ax.sharey(axes[row, 0])
     m = np.arange(1, 13)
     for j, scenario in enumerate(SCENARIOS):
         for site in prep.SITE_STATIONS:
@@ -469,21 +477,21 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
             c = ec.scenario_site_color(scenario, site)
             _plot_site_line(axes[0, j], m, monthly["Q_H_kW"], site, c)
             _plot_site_line(axes[1, j], m, monthly["Q_C_kW"], site, c)
-        # DHW depends on the schedule only, so it is identical at the three sites
-        axes[0, j].plot(m, monthly["Q_DHW_kW"], color=ec.TEXT_LIGHT, ls=":", zorder=1)
-        axes[0, j].annotate("DHW", (12, monthly["Q_DHW_kW"].iloc[-1]), xytext=(4, 0),
-                            textcoords="offset points", color=ec.TEXT_LIGHT, va="center",
-                            fontsize=8, annotation_clip=False)
+            # DHW follows the occupancy schedule only, not the weather, so the
+            # three site lines lie on top of each other
+            _plot_site_line(axes[2, j], m, monthly["Q_DHW_kW"], site, c)
         axes[0, j].set_title(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO[scenario])
-        axes[1, j].set_xticks(m, list(MONTHS))
+        axes[2, j].set_xticks(m, list(MONTHS))
     axes[0, 0].set_ylabel("Space heating\n[kWh/m² per month]")
     axes[1, 0].set_ylabel("Space cooling\n[kWh/m² per month]")
+    axes[2, 0].set_ylabel("DHW\n[kWh/m² per month]")
     for ax in axes.flat:
         _fmt_ax(ax)
         ax.set_ylim(bottom=0)
     neutral = {site: ec.oklch(L, 0.0, ec.ANCHOR["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
     _site_legend(fig, neutral)
-    _finish(fig, out, "monthly_demand", _heat_footnote(variant))
+    _finish(fig, out, "monthly_demand", _heat_footnote(variant)
+            + " DHW row: own y axis per scenario; the three sites coincide.")
 
 
 def _week_start(index: pd.DatetimeIndex, month: int, day: int) -> int:

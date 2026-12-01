@@ -8,7 +8,8 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   written to `figures/01_inputs/heat_demand/<variant>/` (not committed):
   `energy_balance` (annual heat flows per building, losses split into walls,
   windows, roof, floor (with b_f) and air, as in Eqs. HT, HV), `monthly_demand`
-  (heating with DHW, cooling; 3 scenarios x 3 sites), `typical_weeks_zurich`
+  (heating, cooling, DHW in separate rows; 3 scenarios x 3 sites; DHW row
+  has its own y axis per scenario), `typical_weeks_zurich`
   (winter, transition, summer week, hourly) and `sensitivity_heating_zurich`
   (one-at-a-time tornado of annual heating: infiltration divisor, ERA factor,
   setback, heat recovery `ETA_HR_RETROFIT`, envelope 2011-2019, power limit,

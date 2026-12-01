@@ -3,6 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · spec 01 (revision + data) · setback depth and ground factor
+- **Changed:** setback = setpoint minus (heating) / plus (cooling) a depth Δθ^sb per use
+  type: office 3.0 K, hospital 2.7 K from CESAR-P SIA 2024 nominal profiles; lab uses the
+  office value (sensitivity 0). CEA setback values not used (unsourced). Ground factor
+  b_f = 0.5 from TABULA (IWU 2013, Table 2). Both removed from "Open values". CESAR-P
+  files (commit 24a7b90, AGPL-3.0) committed unmodified to `data/raw/cesarp/` with README.
+- **Tested:** setpoint values read from the files by script; hashes match an independent
+  download. Spec not compiled here.
+- **Open issues:** validation benchmark; process loads; loaders in `src/prep.py`.
+
 ## 2026-12-01 · spec 01 (data) · GWR building register extract
 - **Changed:** `src/gwr_extract.py` cuts the public GWR canton files (ZH, TI, VD, not
   committed, git-ignored) to `data/raw/gwr/gwr_extract.csv`: existing buildings of

@@ -96,7 +96,7 @@ q^{\mathrm{p}}_u,\,q^{\mathrm{app}}_u,\,q^{\mathrm{li}}_u & Peak heat gains from
 \theta^{\mathrm{H,set}}_u,\,\theta^{\mathrm{C,set}}_u & Heating and cooling setpoints & $^\circ$C\\
 \Delta\theta^{\mathrm{sb}}_u & Setback depth: office 3.0, hospital 2.7, lab 3.0 (office value assumed; sensitivity 0). CESAR-P SIA\,2024 nominal profiles, not CEA & K\\
 V^{\mathrm{e}}_u & Outdoor air flow per person & L/(s$\cdot$person)\\
-\eta^{\mathrm{HR}}_u & Ventilation heat recovery efficiency (office 0, hospital 0.73, lab 0.68) & --\\
+\eta^{\mathrm{HR}}_u & Ventilation heat recovery efficiency: 0 for all use types (base); sensitivity hospital 0.73, lab 0.68 (retrofitted ventilation unit) & --\\
 v^{\mathrm{DHW}}_u & DHW volume per person and occupied day & L/(person$\cdot$d)\\
 \sigma^{\mathrm{hw}}_{u,t} & Hourly hot-water schedule (fraction of peak), in UTC & --\\
 \bottomrule
@@ -261,7 +261,7 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item U-values by construction period: Pongelli et al.\ (2023), multi-family archetype (used as proxy for non-residential buildings). Pongelli's window/ERA ratio is not used: it describes shallow flats and gives 60--71\,\% glazing on the deep S2 and S3 buildings.
 \item Use parameters, schedules, $f^{\mathrm{win}}$ and $n^{50}$ by construction period, $g$ and $F^{\mathrm{F}}$ by window type (matching rule above is ours; CEA's own 1971--1980 type is single glazing, inconsistent with $U^{\mathrm{wd}}=1.8$): City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters derived from SIA 2024 (2015), room types listed in \texttt{schedule\_references.txt}.
 \item Infiltration $n^{\mathrm{inf}} = n^{50}/20$: Hurel \& Leprince, AIVC Ventilation Information Paper 46 (2023), Sec.~2.2.
-\item Heat recovery efficiencies 0.73 and 0.68 (run-around coil): Commission Regulation (EU) No 1253/2014, Annex~III, point~2 (minimum values for non-residential ventilation units from 2018).
+\item Heat recovery $\eta^{\mathrm{HR}}=0$ (base): CEA assigns the 1971--1980 construction type the ventilation system \texttt{HVAC\_VENTILATION\_AS0} (window ventilation, \texttt{HEAT\_REC} False; \texttt{ARCHETYPES/CONSTRUCTION/CONSTRUCTION\_TYPES.csv}, \texttt{ASSEMBLIES/HVAC/HVAC\_VENTILATION.csv}, commit \texttt{6689057}), for every use type; CESAR-P (commit \texttt{24a7b90}) never enables heat recovery in its EnergyPlus ideal-loads system. The GWR has no ventilation field. Sensitivity 0.73 and 0.68 (run-around coil): Commission Regulation (EU) No 1253/2014, Annex~III, point~2 (minimum values for non-residential ventilation units from 2018).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
 \item Power limits \eqref{eq:QHmax}--\eqref{eq:QCmax}: own definition (steady-state design load). Precedent for limiting heating power in a 1R1C model: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001). Source for the design-load definition still to be added (heating: SIA~384/2 or EN~12831, not checked).
 \item Sun position: Reda and Andreas, \emph{Solar Energy} 76, 577--589 (2004), \href{https://doi.org/10.1016/j.solener.2003.12.003}{doi:10.1016/j.solener.2003.12.003}, as implemented in pvlib python: Holmgren et al., \emph{J.\ Open Source Softw.} 3(29), 884 (2018), \href{https://doi.org/10.21105/joss.00884}{doi:10.21105/joss.00884}.

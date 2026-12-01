@@ -27,7 +27,8 @@ setpoint controller limited to the design load:
 - Facade irradiance: sun position at mid-hour (NREL SPA via pvlib) and
   isotropic-sky transposition of GHI/DHI/DNI to N/E/S/W facades.
 - Ventilation follows occupancy, plus infiltration n50/20; heat recovery
-  0 (office), 0.73 (hospital), 0.68 (lab).
+  0 for all use types (CEA: 1971-1980 buildings have window ventilation; CESAR-P: none);
+  sensitivity 0.73 (hospital) and 0.68 (lab).
 - Hours that CEA marks OFF are run at the setback temperature.
 - Heating and cooling power are limited to the steady-state design load, so the
   setpoint is recovered over a few hours after a setback (one node holds the whole

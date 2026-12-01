@@ -214,13 +214,14 @@ CEA_CONSTRUCTION = {"1971-1980": "STANDARD3", "2011-2019": "STANDARD5"}
 # Use types of the spec -> CEA use type (USE_TYPES.csv row, schedule file name).
 CEA_USE = {"office": "OFFICE", "hospital": "HOSPITAL", "lab": "LAB"}
 
-# Ventilation heat recovery efficiency eta_HR [-] (EU 1253/2014, Annex III pt 2).
-# AHU per use type is an assumption (unsourced); sensitivity: all 0 / all on.
-ETA_HR = {
-    "office": 0.0,  # no heat recovery (assumed: 1971-1980 office without AHU)
-    "hospital": 0.73,  # min. thermal efficiency, non-residential unit from 2018
-    "lab": 0.68,  # run-around coil (exhaust air from labs must not mix)
-}
+# Ventilation heat recovery efficiency eta_HR [-]. Base 0 for all use types
+# (decided 1 Dec 2026): CEA gives 1971-1980 buildings window ventilation without
+# heat recovery (HVAC_VENTILATION_AS0, any use type) and CESAR-P never enables
+# it. Sensitivity "retrofitted ventilation unit": hospital 0.73, lab 0.68
+# (EU 1253/2014, Annex III pt 2: minimum for non-residential units from 2018;
+# 0.68 = run-around coil, lab exhaust must not mix with supply air).
+ETA_HR = {"office": 0.0, "hospital": 0.0, "lab": 0.0}
+ETA_HR_RETROFIT = {"office": 0.0, "hospital": 0.73, "lab": 0.68}  # sensitivity
 
 # CESAR-P SIA 2024 nominal profile used for the setback depth of each use type.
 # CESAR-P has no lab profile: lab uses the office depth (assumption); sensitivity 0 K.

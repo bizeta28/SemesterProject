@@ -3,6 +3,21 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · heat recovery 0 in base case
+- **Changed:** eta_HR = 0 for all use types in the base case; hospital 0.73 and
+  lab 0.68 move to a sensitivity (`ETA_HR_RETROFIT` in `src/prep.py`). Reason:
+  CEA gives the 1971-1980 construction type window ventilation without heat
+  recovery (`HVAC_VENTILATION_AS0`, for every use type; CEA's own `ETA_REC` 0.75
+  applies only to Minergie and is unsourced), CESAR-P never enables heat
+  recovery, and the GWR has no ventilation field.
+- **Tested:** `pytest tests --ignore=tests/test_main.py` (41 passed);
+  `python src/prep.py`. Zurich heat / cool [kWh/(m² a)]: S2 16.1 -> 68.7 /
+  29.6 -> 14.6; S3 18.2 -> 42.5 / 19.3 -> 13.0; S1 unchanged.
+- **Open issues:** CEA airflows (`Ve_lsp`) are still applied as if the building
+  were mechanically ventilated, while CEA's period archetype says window
+  ventilation. Whether 1970s Swiss clinics and labs have heat recovery today is
+  unverified (question for supervisors).
+
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · 1R1C heat demand simulation, power limits, window inputs
 - **Changed:** spec: (1) heating and cooling power limited to the design load
   (new Eqs. QHmax, QCmax; cooling limit added to Eq. QC). Without it the single

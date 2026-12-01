@@ -15,3 +15,6 @@ __pycache__/
 .pytest_cache/
 .vscode/
 .DS_Store
+
+# Full GWR canton downloads (35-80 MB each): local only; the committed subset is data/raw/gwr/gwr_extract.csv
+data/raw/gwr/*/

@@ -125,7 +125,7 @@ def station_location(station: str) -> tuple[float, float, float]:
 
 
 # --------------------------------------------------------------------------- #
-# Facade irradiance (spec 01_building_heat_demand, Eq. 10-11)                  #
+# Facade irradiance (spec 01, labels eq:costheta, eq:Ivert)                    #
 # --------------------------------------------------------------------------- #
 # Facade azimuth gamma_k, clockwise from north [deg] (spec: set K, gamma_k).
 FACADE_AZIMUTH_DEG = {"N": 0.0, "E": 90.0, "S": 180.0, "W": 270.0}
@@ -159,8 +159,8 @@ def facade_irradiance(
     """Irradiance on the four vertical facades I^vert_{s,k,t} [W/m^2].
 
     Isotropic-sky transposition (Liu & Jordan 1963), tilt 90 deg:
-        cos(theta_k) = sin(Z) * cos(gamma_sun - gamma_k)                 (Eq. 10, eq:costheta)
-        I_k = DNI * max(0, cos(theta_k)) + DHI / 2 + albedo * GHI / 2     (Eq. 11, eq:Ivert)
+        cos(theta_k) = sin(Z) * cos(gamma_sun - gamma_k)                 (spec eq:costheta)
+        I_k = DNI * max(0, cos(theta_k)) + DHI / 2 + albedo * GHI / 2     (spec eq:Ivert)
     The beam term is zero while the sun is below the horizon (Z >= 90 deg).
     Returns columns I_N_W_m2, I_E_W_m2, I_S_W_m2, I_W_W_m2, index t = 1..8760.
     """
@@ -174,9 +174,9 @@ def facade_irradiance(
     ground = 0.5 * albedo * w["GHI_W_m2"].to_numpy()  # half the ground
     out = {}
     for k, gamma_k in FACADE_AZIMUTH_DEG.items():
-        cos_theta = np.sin(zen) * np.cos(az_sun - np.radians(gamma_k))  # Eq. 10
+        cos_theta = np.sin(zen) * np.cos(az_sun - np.radians(gamma_k))  # eq:costheta
         beam = w["DNI_W_m2"].to_numpy() * np.clip(cos_theta, 0.0, None) * sun_up
-        out[f"I_{k}_W_m2"] = beam + sky_diffuse + ground  # Eq. 11
+        out[f"I_{k}_W_m2"] = beam + sky_diffuse + ground  # eq:Ivert
     return pd.DataFrame(out, index=w.index)
 
 

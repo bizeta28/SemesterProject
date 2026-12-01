@@ -90,7 +90,7 @@ def test_facade_irradiance(station):
     # no sun, no light
     dark = w["GHI_W_m2"] == 0
     assert (f[dark] == 0).all().all()
-    # Eq. 10-11 equal pvlib's isotropic model while the sun is up
+    # eq:costheta and eq:Ivert equal pvlib's isotropic model while the sun is up
     up = sun["zenith_deg"] < 90
     for k, gamma_k in prep.FACADE_AZIMUTH_DEG.items():
         ref = pvlib.irradiance.get_total_irradiance(

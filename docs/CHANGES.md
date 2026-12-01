@@ -3,15 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
-## 2026-12-01 · docs/formulation/01_building_heat_demand.md · facade irradiance (Eq. 10-11)
+## 2026-12-01 · docs/formulation/01_building_heat_demand.md · facade irradiance (eq:costheta, eq:Ivert)
 - **Changed:** spec: sun position at mid-hour (NREL SPA via pvlib) and
   isotropic-sky transposition to vertical N/E/S/W facades, new parameters
   (station coordinates, facade azimuths, ground albedo 0.2), sources (merged
-  with the same-day spec revision; equations now 1-26). Code: `load_meteoswiss` also returns
+  with the same-day spec revisions; code refers to the equation labels, which
+  do not shift when equations are added). Code: `load_meteoswiss` also returns
   `DHI_W_m2` and `DNI_W_m2`; new `station_location`, `solar_position` and
   `facade_irradiance` in `src/prep.py`; `pvlib` added to `environment.yml`.
 - **Tested:** `pytest tests/test_prep.py` (16 passed): DNI closure
-  GHI = DHI + DNI cos Z (median 1.00 at all three stations), Eq. 10-11 equal
+  GHI = DHI + DNI cos Z (median 1.00 at all three stations), the two equations equal
   pvlib's isotropic model whenever the sun is up, annual totals ordered
   S > E/W > N. Annual facade totals [kWh/m²], base variant:
   SMA N 432 / E 595 / S 763 / W 657; LUG 452 / 627 / 880 / 706;
@@ -20,6 +21,29 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   lower, north about 17% higher (SMA S 763 vs 819, N 432 vs 362); Perez is the
   planned sensitivity. 8 hours a year with the sun just below the horizon at
   mid-hour but DNI > 0 get no beam term (spec choice). Albedo 0.2 is an assumption.
+
+## 2026-12-01 · spec 01 (data) · GWR building register extract
+- **Changed:** `src/gwr_extract.py` cuts the public GWR canton files (ZH, TI, VD, not
+  committed, git-ignored) to `data/raw/gwr/gwr_extract.csv`: existing buildings of
+  classes 1220/1263/1264, all periods, 16 columns, values unmodified (14 903 rows).
+  Code list, field specification, licence and BFS readme committed; README with
+  hashes; row in `data/README.md`.
+- **Tested:** script run on the local download; extract hash recorded; pooled
+  1971–1980 medians computed from it (office 469 m², 5 storeys, 3.0 m).
+- **Open issues:** median computation not yet in `src/prep.py`; low GVOL coverage
+  (TI none); class 1263 dominated by schools.
+
+## 2026-12-01 · spec 01 (revision) · geometry from the building register
+- **Changed:** footprint, storeys and storey height are no longer free choices: they
+  are medians over existing GWR buildings of the matching class (office 1220, hospital
+  1264, school/university/research 1263), built 1971–1980, cantons ZH, TI, VD; storey
+  height = GVOL / (GAREA · GASTW). New Eq. (gwr), source added. After comparing with
+  real buildings: S2 uses the group's three clinics (EGID listed), S3 the six 1971–1980
+  ETH Hönggerberg research buildings; S2 storey height from all 1971–1980 hospitals.
+- **Tested:** documentation only; not compiled here. First ZH numbers computed on the
+  raw GWR file (office n = 547: 478 m², 5 storeys, 3.0 m).
+- **Open issues:** TI and VD downloads pending; GVOL may include basements; class 1263
+  mixes schools and research buildings. Setback temperatures and b_f still to confirm.
 
 ## 2026-12-01 · spec 01 (data) · Pongelli building archetypes
 - **Changed:** README for `data/raw/pongelli/` (supplementary material of Pongelli

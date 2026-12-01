@@ -3,6 +3,26 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · heat-demand figures in plotting.py
+- **Changed:** `src/plotting.py` gets four input figures of the spec 01 base case,
+  written to `figures/01_inputs/heat_demand/<variant>/` (not committed):
+  `energy_balance` (annual heat flows per building, losses split into walls,
+  windows, roof, floor (with b_f) and air, as in Eqs. HT, HV), `monthly_demand`
+  (heating, cooling, DHW in separate rows; 3 scenarios x 3 sites; DHW row
+  has its own y axis per scenario), `typical_weeks_zurich`
+  (winter, transition, summer week, hourly) and `sensitivity_heating_zurich`
+  (one-at-a-time tornado of annual heating: infiltration divisor, ERA factor,
+  setback, heat recovery `ETA_HR_RETROFIT`, envelope 2011-2019, power limit,
+  S3 lab share). Sensitivities replace a `prep` value only for that run
+  (`unittest.mock.patch.object`); `prep.py` is unchanged. `_plot_site_line`
+  takes an optional line style.
+- **Tested:** `pytest tests --ignore=tests/test_main.py` (43 passed; new: the
+  energy balance closes, overrides do not leak into the base case). Balance
+  closes to < 0.01 kWh/(m² a) for all 9 buildings.
+- **Open issues:** S3 with lab share 0 heats 18.9 kWh/(m² a), S1 office 39.2:
+  same use, different geometry (S3 is larger and more compact), so geometry
+  drives S1 vs S3 as much as use type does.
+
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · heat recovery 0 in base case
 - **Changed:** eta_HR = 0 for all use types in the base case; hospital 0.73 and
   lab 0.68 move to a sensitivity (`ETA_HR_RETROFIT` in `src/prep.py`). Reason:

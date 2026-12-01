@@ -19,6 +19,8 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
     v = prep.BASE_VARIANT
     expected = [f"01_inputs/weather/{v}/{k}.png" for k in ("air_temperature", "ghi", "mean_days")]
     expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
+    expected += [f"01_inputs/heat_demand/{v}/{k}.png" for k in (
+        "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich")]
     assert names == sorted(expected)
     assert (tmp_path / "03_report").is_dir()
 
@@ -39,3 +41,23 @@ def test_unknown_encoding(monkeypatch):
     with pytest.raises(ValueError):
         plotting._plot_site_line(ax, [0, 1], [0, 1], "Zurich", "#000000")
     plt.close(fig)
+
+
+def test_heating_with_restores_prep():
+    """Sensitivity overrides must not leak into the base case."""
+    before = prep.N_INF_DIVISOR
+    q = plotting._heating_with("S1", "SMA", prep.BASE_VARIANT, N_INF_DIVISOR=10.0)
+    assert prep.N_INF_DIVISOR == before
+    base = prep.simulate_heat_demand("S1", "SMA")[1]["q_sim_H_kWh_m2a"]
+    assert q > base  # more infiltration -> more heating
+
+
+def test_energy_balance_closes():
+    """Heat in = heat out over the year, up to the change in stored heat."""
+    runs = plotting.load_heat_demand(prep.BASE_VARIANT)
+    prof, p = runs[("S2", "Zurich")]
+    T_amb = prep.load_meteoswiss("SMA")["T_amb_degC"].to_numpy()
+    f = plotting._energy_balance(prof, p, T_amb)
+    gains = f["internal"] + f["solar"] + f["heating"]
+    losses = sum(f[k] for k in ("walls", "windows", "roof", "floor", "air", "cooling"))
+    assert abs(gains - losses) < 0.5  # [kWh/m2a]

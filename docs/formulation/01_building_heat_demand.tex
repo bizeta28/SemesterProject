@@ -10,19 +10,20 @@
 \newcommand{\Tset}{\mathcal{T}}
 \newcommand{\Bset}{\mathcal{B}}
 \newcommand{\Kset}{\mathcal{K}}
+\newcommand{\Uset}{\mathcal{U}}
 
 \title{Hourly Building Heat Demand Profiles:\\ Model Formulation (single-node 1R1C)}
 \author{Semester Project, Empa UESL}
-\date{Draft, 30 November 2026}
+\date{Draft, revised 1 December 2026}
 
 \begin{document}
 \maketitle
 
 \paragraph{Summary.}
 For every building $b$ we compute hourly space-heating, space-cooling and domestic hot water (DHW) demand over one year.
-The building is represented by one thermal node with a heat-loss coefficient $UA_b$ and a heat capacity $C_b$.
+The building is represented by one thermal node with a time-dependent heat-loss coefficient $UA_{b,t}$ and a heat capacity $C_b$.
 The model is a forward \emph{simulation} run in pre-processing, not an optimisation: $\dot Q^{\mathrm{H}}_{b,t}$, $\dot Q^{\mathrm{C}}_{b,t}$ and $\dot Q^{\mathrm{DHW}}_{b,t}$ are computed and passed to ehubx as exogenous demand.
-The only optimisation-like step is the scalar calibration in Section~\ref{sec:calib}.
+No parameter is fitted; the annual result is validated against a benchmark (Section~\ref{sec:valid}).
 All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\Delta t = 1$\,h.
 
 \section{Index sets}
@@ -31,9 +32,12 @@ All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\De
 \Tset &= \{1,\dots,8760\} &&: \text{hours of the year, } t=1 \text{ is 1 Jan 00:00 UTC}\\
 \Bset &= \{1,\dots,9\} &&: \text{buildings (3 scenarios} \times \text{3 sites)}\\
 \Kset &= \{\mathrm{N},\mathrm{E},\mathrm{S},\mathrm{W}\} &&: \text{facade orientations}\\
-\mathcal{M} &= \{\text{light},\text{medium},\text{heavy}\} &&: \text{construction (thermal mass) classes}
+\mathcal{M} &= \{\text{light},\text{medium},\text{heavy}\} &&: \text{construction (thermal mass) classes}\\
+\Uset &= \{\text{office},\text{hospital},\text{lab}\} &&: \text{use types (SIA 2024 room types, via CEA)}
 \end{align*}
-Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a use type $u(b)$ (office, clinic, university/lab) and a construction class $m(b)\in\mathcal{M}$.
+Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a construction class $m(b)\in\mathcal{M}$ and floor-area shares $w_{b,u}\ge 0$ of each use type, $\sum_{u\in\Uset} w_{b,u}=1$.
+Base case: S1 office $w=1$ office; S2 clinic $w=1$ hospital; S3 research building $w = 0.7$ office $+\,0.3$ lab (assumed shares; sensitivity: lab share $0$ to $0.5$).
+The reference building is synthetic: one per scenario, identical at the three sites.
 
 \section{Parameters}
 
@@ -48,17 +52,17 @@ I^{\mathrm{vert}}_{s,k,t} & Irradiance on a vertical facade with orientation $k$
 \bottomrule
 \end{longtable}
 
-\subsection*{Geometry (per building)}
+\subsection*{Geometry (per building, synthetic)}
 \begin{longtable}{>{$}l<{$} p{8.2cm} l}
 \toprule
 \text{Symbol} & Description & Unit\\
 \midrule
-A^{\mathrm{fp}}_b & Footprint area (GWR \texttt{GAREA}) & m$^2$\\
-n^{\mathrm{fl}}_b & Number of storeys (GWR \texttt{GASTW}) & --\\
-P_b & Footprint perimeter & m\\
-h_b & Storey height & m\\
-f^{\mathrm{win}}_{b} & Window share of facade area & --\\
-\phi_{b,k} & Share of facade area facing orientation $k$, $\sum_k \phi_{b,k}=1$ & --\\
+A^{\mathrm{fp}}_b & Footprint area (chosen) & m$^2$\\
+n^{\mathrm{fl}}_b & Number of storeys (chosen) & --\\
+h_b & Storey height (chosen) & m\\
+P_b & Footprint perimeter, $P_b = 4\sqrt{A^{\mathrm{fp}}_b}$ (square footprint) & m\\
+r^{\mathrm{win}}_{b} & Window area per energy reference area, from the archetype of the construction period & --\\
+\phi_{b,k} & Share of facade area facing orientation $k$; $\phi_{b,k}=0.25$ (square footprint) & --\\
 \bottomrule
 \end{longtable}
 
@@ -69,14 +73,14 @@ f^{\mathrm{win}}_{b} & Window share of facade area & --\\
 \midrule
 U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Thermal transmittance of walls, windows, roof, floor & W/(m$^2$K)\\
 b^{\mathrm{f}}_b & Reduction factor for heat loss to ground & --\\
-n^{\mathrm{air}}_b & Air change rate (infiltration + ventilation) & 1/h\\
+n^{50}_b & Air change rate at 50\,Pa pressure difference & 1/h\\
 c_{m} & Specific heat capacity of class $m$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
 g_b & Solar energy transmittance of glazing & --\\
-F^{\mathrm{sh}}_b & Shading / frame reduction factor & --\\
+F^{\mathrm{sh}}_b & Frame and shading reduction factor, constant, $F^{\mathrm{sh}}_b = 1 - F^{\mathrm{F}}$ (no movable shading, so cooling is an upper bound) & --\\
 \bottomrule
 \end{longtable}
 
-\subsection*{Use (per use type $u$, from SIA 2024)}
+\subsection*{Use (per use type $u$, from SIA 2024 via CEA)}
 \begin{longtable}{>{$}l<{$} p{8.2cm} l}
 \toprule
 \text{Symbol} & Description & Unit\\
@@ -84,13 +88,18 @@ F^{\mathrm{sh}}_b & Shading / frame reduction factor & --\\
 a^{\mathrm{p}}_u & Floor area per person & m$^2$/person\\
 q^{\mathrm{p}}_u,\,q^{\mathrm{app}}_u,\,q^{\mathrm{li}}_u & Peak heat gains from people, appliances, lighting & W/m$^2$\\
 \sigma^{\mathrm{occ}}_{u,t},\,\sigma^{\mathrm{app}}_{u,t},\,\sigma^{\mathrm{li}}_{u,t} & Hourly schedules (fraction of peak), in UTC & --\\
-\theta^{\mathrm{H}}_{u,t},\,\theta^{\mathrm{C}}_{u,t} & Heating and cooling setpoints incl.\ setback, in UTC & $^\circ$C\\
-v^{\mathrm{DHW}}_u & DHW volume per person and day & L/(person$\cdot$d)\\
-\sigma^{\mathrm{DHW}}_{u,t} & Hourly share of the daily DHW volume, $\sum_{t\in d}\sigma^{\mathrm{DHW}}_{u,t}=1$ for each day $d$ & --\\
+\chi^{\mathrm{H}}_{u,t} & Heating mode from the schedule: 1 if SETPOINT, 0 if SETBACK or OFF & --\\
+\chi^{\mathrm{C}}_{u,t} & Cooling mode from the schedule: 1 if SETPOINT, 0 if SETBACK or OFF & --\\
+\theta^{\mathrm{H,set}}_u,\,\theta^{\mathrm{C,set}}_u & Heating and cooling setpoints & $^\circ$C\\
+\theta^{\mathrm{H,sb}},\,\theta^{\mathrm{C,sb}} & Heating and cooling setback temperatures (our values, not CEA) & $^\circ$C\\
+V^{\mathrm{e}}_u & Outdoor air flow per person & L/(s$\cdot$person)\\
+\eta^{\mathrm{HR}}_u & Ventilation heat recovery efficiency (office 0, hospital 0.73, lab 0.68) & --\\
+v^{\mathrm{DHW}}_u & DHW volume per person and occupied day & L/(person$\cdot$d)\\
+\sigma^{\mathrm{hw}}_{u,t} & Hourly hot-water schedule (fraction of peak), in UTC & --\\
 \bottomrule
 \end{longtable}
 
-\subsection*{Constants and calibration targets}
+\subsection*{Constants and validation benchmark}
 \begin{longtable}{>{$}l<{$} p{8.2cm} l}
 \toprule
 \text{Symbol} & Description & Unit\\
@@ -99,44 +108,58 @@ v^{\mathrm{DHW}}_u & DHW volume per person and day & L/(person$\cdot$d)\\
 \rho c_{\mathrm{a}} & Volumetric heat capacity of air, $0.34$ & Wh/(m$^3$K)\\
 \rho c_{\mathrm{w}} & Volumetric heat capacity of water, $1.16\cdot 10^{-3}$ & kWh/(L$\,$K)\\
 \vartheta^{\mathrm{hw}},\,\vartheta^{\mathrm{cw}} & Hot and cold water temperature, $60$ and $10$ & $^\circ$C\\
+N^{\mathrm{inf}} & Leakage-to-infiltration divisor, $20$ (sensitivity $10$ to $30$) & --\\
 \bar p^{\mathrm{H}}_b & Specific heating power limit (optional) & W/m$^2$\\
-q^{\mathrm{ref}}_b & Reference annual space-heating demand & kWh/(m$^2\,$a)\\
+q^{\mathrm{ref}}_b & Benchmark annual space-heating demand, used only for validation & kWh/(m$^2\,$a)\\
 \bottomrule
 \end{longtable}
 
-\section{Derived quantities (computed once per building)}
+\section{Derived quantities}
 
-\paragraph{Geometry.}
+\paragraph{Geometry (once per building).}
 \begin{align}
 A^{\mathrm{E}}_b &= 0.85\, A^{\mathrm{fp}}_b\, n^{\mathrm{fl}}_b && \text{energy reference area [m$^2$]} \label{eq:AE}\\
 A^{\mathrm{fac}}_b &= P_b\, h_b\, n^{\mathrm{fl}}_b && \text{gross facade area [m$^2$]} \label{eq:Afac}\\
-A^{\mathrm{wd}}_b &= f^{\mathrm{win}}_b\, A^{\mathrm{fac}}_b, \qquad A^{\mathrm{wl}}_b = (1-f^{\mathrm{win}}_b)\, A^{\mathrm{fac}}_b && \text{[m$^2$]} \label{eq:Awin}\\
+A^{\mathrm{wd}}_b &= r^{\mathrm{win}}_b\, A^{\mathrm{E}}_b, \qquad A^{\mathrm{wl}}_b = A^{\mathrm{fac}}_b - A^{\mathrm{wd}}_b && \text{[m$^2$]} \label{eq:Awin}\\
 A^{\mathrm{r}}_b &= A^{\mathrm{f}}_b = A^{\mathrm{fp}}_b, \qquad V_b = A^{\mathrm{fp}}_b\, h_b\, n^{\mathrm{fl}}_b && \text{[m$^2$], [m$^3$]} \label{eq:Aroof}
 \end{align}
+A building with $A^{\mathrm{wd}}_b > A^{\mathrm{fac}}_b$ is invalid and must be rejected by the code.
 
-\paragraph{Heat-loss coefficient.}
+\paragraph{Heat-loss coefficient.} Transmission is constant; ventilation follows occupancy:
 \begin{align}
 H^{\mathrm{T}}_b &= 10^{-3}\left(U^{\mathrm{wl}}_b A^{\mathrm{wl}}_b + U^{\mathrm{wd}}_b A^{\mathrm{wd}}_b + U^{\mathrm{r}}_b A^{\mathrm{r}}_b + b^{\mathrm{f}}_b\, U^{\mathrm{f}}_b A^{\mathrm{f}}_b\right) && \text{[kW/K]} \label{eq:HT}\\
-H^{\mathrm{V}}_b &= 10^{-3}\, \rho c_{\mathrm{a}}\, n^{\mathrm{air}}_b\, V_b && \text{[kW/K]} \label{eq:HV}\\
-UA_b &= H^{\mathrm{T}}_b + H^{\mathrm{V}}_b && \text{[kW/K]} \label{eq:UA}
+n^{\mathrm{inf}}_b &= n^{50}_b / N^{\mathrm{inf}}, \qquad n^{\mathrm{vent}}_{u,b} = \frac{3.6\, V^{\mathrm{e}}_u}{a^{\mathrm{p}}_u\, h_b} && \text{[1/h]} \label{eq:nair}\\
+H^{\mathrm{V}}_{b,t} &= 10^{-3}\, \rho c_{\mathrm{a}}\, V_b \Big( n^{\mathrm{inf}}_b + \sum_{u\in\Uset} w_{b,u}\,(1-\eta^{\mathrm{HR}}_u)\, n^{\mathrm{vent}}_{u,b}\, \sigma^{\mathrm{occ}}_{u,t} \Big) && \text{[kW/K]} \label{eq:HV}\\
+UA_{b,t} &= H^{\mathrm{T}}_b + H^{\mathrm{V}}_{b,t} && \text{[kW/K]} \label{eq:UA}
 \end{align}
+In \eqref{eq:nair} the factor 3.6 converts L/s to m$^3$/h, and $a^{\mathrm{p}}_u h_b$ is the room volume per person.
 
 \paragraph{Heat capacity.}
 \begin{equation}
-C_b = \frac{c_{m(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{UA_b}\quad \text{[h]} \label{eq:C}
+C_b = \frac{c_{m(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{\max_t UA_{b,t}}\quad \text{[h]} \label{eq:C}
 \end{equation}
+$\tau_b$ is the shortest time constant of the year and is used for the stability check below.
 
 \paragraph{Gains (for all $t\in\Tset$).}
 \begin{align}
-\dot Q^{\mathrm{int}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \left( q^{\mathrm{p}}_{u}\, \sigma^{\mathrm{occ}}_{u,t} + q^{\mathrm{app}}_{u}\, \sigma^{\mathrm{app}}_{u,t} + q^{\mathrm{li}}_{u}\, \sigma^{\mathrm{li}}_{u,t}\right), \quad u=u(b) && \text{[kW]} \label{eq:Qint}\\
+\dot Q^{\mathrm{int}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \sum_{u\in\Uset} w_{b,u}\left( q^{\mathrm{p}}_{u}\, \sigma^{\mathrm{occ}}_{u,t} + q^{\mathrm{app}}_{u}\, \sigma^{\mathrm{app}}_{u,t} + q^{\mathrm{li}}_{u}\, \sigma^{\mathrm{li}}_{u,t}\right) && \text{[kW]} \label{eq:Qint}\\
 \dot Q^{\mathrm{sol}}_{b,t} &= 10^{-3}\, g_b\, F^{\mathrm{sh}}_b\, A^{\mathrm{wd}}_b \sum_{k\in\Kset} \phi_{b,k}\, I^{\mathrm{vert}}_{s(b),k,t} && \text{[kW]} \label{eq:Qsol}
 \end{align}
+with $q^{\mathrm{p}}_u = Q^{\mathrm{s}}_u / a^{\mathrm{p}}_u$, where $Q^{\mathrm{s}}_u$ is the sensible heat per person (W/person).
+Process loads listed by CEA (hospital process heat, lab process electricity) are not included; this is under review.
 
-\paragraph{Time zone.} SIA 2024 schedules $\sigma^{\mathrm{loc}}$ are in local time. They are shifted to UTC with the offset $\delta_t\in\{1,2\}$\,h (CET/CEST):
+\paragraph{Setpoints.} The schedule mode decides between setpoint and setback; OFF is treated as setback, so the building never floats freely:
+\begin{align}
+\theta^{\mathrm{H}}_{b,t} &= \chi^{\mathrm{H}}_{u,t}\,\theta^{\mathrm{H,set}}_u + \big(1-\chi^{\mathrm{H}}_{u,t}\big)\,\theta^{\mathrm{H,sb}} \label{eq:thetaH}\\
+\theta^{\mathrm{C}}_{b,t} &= \chi^{\mathrm{C}}_{u,t}\,\theta^{\mathrm{C,set}}_u + \big(1-\chi^{\mathrm{C}}_{u,t}\big)\,\theta^{\mathrm{C,sb}} \label{eq:thetaC}
+\end{align}
+For a mixed building, $u$ is the use type with the largest share $w_{b,u}$ (office and lab have the same CEA setpoints, so for S3 the choice does not change the values).
+
+\paragraph{Time zone.} CEA schedules $\sigma^{\mathrm{loc}}$ are in local time, as one weekday, one Saturday and one Sunday profile. They are mapped to the calendar of 2035 and shifted to UTC with the offset $\delta_t\in\{1,2\}$\,h (CET/CEST):
 \begin{equation}
 \sigma_{u,t} = \sigma^{\mathrm{loc}}_{u,\,t+\delta_t}\qquad \forall t\in\Tset, \label{eq:utc}
 \end{equation}
-and likewise for $\theta^{\mathrm{H}}$, $\theta^{\mathrm{C}}$ and $\sigma^{\mathrm{DHW}}$.
+and likewise for $\chi^{\mathrm{H}}$, $\chi^{\mathrm{C}}$ and $\sigma^{\mathrm{hw}}$.
 
 \section{Space heating and cooling: hourly simulation}
 
@@ -150,40 +173,40 @@ T^{\mathrm{free}}_{b,t}\in\R &: \text{indoor temperature at the end of hour } t 
 
 For all $b\in\Bset$ and $t\in\Tset$, in this order:
 \begin{align}
-T^{\mathrm{free}}_{b,t} &= T^{\mathrm{in}}_{b,t} + \frac{\Delta t}{C_b}\Big[\dot Q^{\mathrm{int}}_{b,t} + \dot Q^{\mathrm{sol}}_{b,t} - UA_b\big(T^{\mathrm{in}}_{b,t} - T^{\mathrm{amb}}_{s(b),t}\big)\Big] \label{eq:Tfree}\\[4pt]
-\dot Q^{\mathrm{H}}_{b,t} &= \min\Big\{\, 10^{-3}\bar p^{\mathrm{H}}_b A^{\mathrm{E}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(\theta^{\mathrm{H}}_{u,t} - T^{\mathrm{free}}_{b,t}\big)\big\}\Big\} \label{eq:QH}\\[4pt]
-\dot Q^{\mathrm{C}}_{b,t} &= \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(T^{\mathrm{free}}_{b,t} - \theta^{\mathrm{C}}_{u,t}\big)\big\} \label{eq:QC}\\[4pt]
+T^{\mathrm{free}}_{b,t} &= T^{\mathrm{in}}_{b,t} + \frac{\Delta t}{C_b}\Big[\dot Q^{\mathrm{int}}_{b,t} + \dot Q^{\mathrm{sol}}_{b,t} - UA_{b,t}\big(T^{\mathrm{in}}_{b,t} - T^{\mathrm{amb}}_{s(b),t}\big)\Big] \label{eq:Tfree}\\[4pt]
+\dot Q^{\mathrm{H}}_{b,t} &= \min\Big\{\, 10^{-3}\bar p^{\mathrm{H}}_b A^{\mathrm{E}}_b,\ \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(\theta^{\mathrm{H}}_{b,t} - T^{\mathrm{free}}_{b,t}\big)\big\}\Big\} \label{eq:QH}\\[4pt]
+\dot Q^{\mathrm{C}}_{b,t} &= \max\big\{0,\ \tfrac{C_b}{\Delta t}\big(T^{\mathrm{free}}_{b,t} - \theta^{\mathrm{C}}_{b,t}\big)\big\} \label{eq:QC}\\[4pt]
 T^{\mathrm{in}}_{b,t+1} &= T^{\mathrm{free}}_{b,t} + \frac{\Delta t}{C_b}\big(\dot Q^{\mathrm{H}}_{b,t} - \dot Q^{\mathrm{C}}_{b,t}\big) \label{eq:Tnext}
 \end{align}
-Without the power limit ($\bar p^{\mathrm{H}}_b=\infty$), \eqref{eq:QH}--\eqref{eq:Tnext} keep $T^{\mathrm{in}}_{b,t+1}\in[\theta^{\mathrm{H}}_{u,t},\theta^{\mathrm{C}}_{u,t}]$ exactly (ideal controller).
+Without the power limit ($\bar p^{\mathrm{H}}_b=\infty$), \eqref{eq:QH}--\eqref{eq:Tnext} keep $T^{\mathrm{in}}_{b,t+1}\in[\theta^{\mathrm{H}}_{b,t},\theta^{\mathrm{C}}_{b,t}]$ exactly (ideal controller).
 Equation~\eqref{eq:Tfree} is an explicit Euler step of
 \begin{equation}
-C_b\,\frac{\mathrm{d}T^{\mathrm{in}}_b}{\mathrm{d}t} = \dot Q^{\mathrm{H}}_b - \dot Q^{\mathrm{C}}_b + \dot Q^{\mathrm{int}}_b + \dot Q^{\mathrm{sol}}_b - UA_b\big(T^{\mathrm{in}}_b - T^{\mathrm{amb}}_{s(b)}\big), \label{eq:ode}
+C_b\,\frac{\mathrm{d}T^{\mathrm{in}}_b}{\mathrm{d}t} = \dot Q^{\mathrm{H}}_b - \dot Q^{\mathrm{C}}_b + \dot Q^{\mathrm{int}}_b + \dot Q^{\mathrm{sol}}_b - UA_{b}(t)\big(T^{\mathrm{in}}_b - T^{\mathrm{amb}}_{s(b)}\big), \label{eq:ode}
 \end{equation}
-which is stable for $\Delta t \ll \tau_b$.
+which is stable for $\Delta t \ll \tau_b$; the code checks $\tau_b > 10\,\Delta t$.
 
-\paragraph{Initial condition (warm-up).} Run \eqref{eq:Tfree}--\eqref{eq:Tnext} once with $T^{\mathrm{in}}_{b,1}=\theta^{\mathrm{H}}_{u,1}$, then run the year again starting from
+\paragraph{Initial condition (warm-up).} Run \eqref{eq:Tfree}--\eqref{eq:Tnext} once with $T^{\mathrm{in}}_{b,1}=\theta^{\mathrm{H}}_{b,1}$, then run the year again starting from
 \begin{equation}
 T^{\mathrm{in}}_{b,1} = T^{\mathrm{in}}_{b,8761}\ \text{(end of the first pass)}, \label{eq:warmup}
 \end{equation}
 and keep only the second pass.
 
 \section{Domestic hot water}
-For all $b\in\Bset$, $t\in\Tset$, with $u=u(b)$:
+For each use type the hot-water schedule is normalised by its sum over one reference weekday $d^{\mathrm{ref}}$, so that a weekday draws the full daily volume and a day with no occupancy draws none:
 \begin{align}
-N^{\mathrm{p}}_b &= A^{\mathrm{E}}_b / a^{\mathrm{p}}_u && \text{[persons]} \label{eq:Np}\\
-V^{\mathrm{DHW}}_{b,t} &= v^{\mathrm{DHW}}_u\, N^{\mathrm{p}}_b\, \sigma^{\mathrm{DHW}}_{u,t} && \text{[L/h]} \label{eq:VDHW}\\
+S^{\mathrm{hw}}_u &= \sum_{t\in d^{\mathrm{ref}}} \sigma^{\mathrm{hw}}_{u,t} && \text{[h]} \label{eq:Shw}\\
+V^{\mathrm{DHW}}_{b,t} &= \sum_{u\in\Uset} v^{\mathrm{DHW}}_u\, \frac{w_{b,u} A^{\mathrm{E}}_b}{a^{\mathrm{p}}_u}\, \frac{\sigma^{\mathrm{hw}}_{u,t}}{S^{\mathrm{hw}}_u} && \text{[L/h]} \label{eq:VDHW}\\
 \dot Q^{\mathrm{DHW}}_{b,t} &= \rho c_{\mathrm{w}}\, V^{\mathrm{DHW}}_{b,t}\,\big(\vartheta^{\mathrm{hw}} - \vartheta^{\mathrm{cw}}\big) && \text{[kW]} \label{eq:QDHW}
 \end{align}
-Storage and circulation losses are not included.
+$w_{b,u} A^{\mathrm{E}}_b / a^{\mathrm{p}}_u$ is the number of persons of use type $u$. Storage and circulation losses are not included.
 
-\section{Calibration of the heat-loss coefficient}\label{sec:calib}
-Let $\dot Q^{\mathrm{H}}_{b,t}(k)$ be the result of \eqref{eq:Tfree}--\eqref{eq:warmup} with $UA_b$ replaced by $k\,UA_b$. Find the scalar $k_b$ such that
+\section{Validation of the annual space-heating demand}\label{sec:valid}
+No parameter is calibrated. After the simulation, the specific annual space-heating demand and its deviation from the benchmark are reported:
 \begin{equation}
-F_b(k_b) := \sum_{t\in\Tset} \dot Q^{\mathrm{H}}_{b,t}(k_b)\,\Delta t \;-\; q^{\mathrm{ref}}_b\, A^{\mathrm{E}}_b = 0, \qquad k_b \in [k^{\min},k^{\max}], \label{eq:calib}
+q^{\mathrm{sim}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} \dot Q^{\mathrm{H}}_{b,t}\,\Delta t, \qquad
+\varepsilon_b = \frac{q^{\mathrm{sim}}_b - q^{\mathrm{ref}}_b}{q^{\mathrm{ref}}_b}. \label{eq:valid}
 \end{equation}
-solved with a bracketing root finder (e.g.\ Brent). $F_b$ is monotone increasing in $k$ but not linear, because the gains cover a share of the losses that changes with $k$.
-Report $k_b$; a value far from 1 means the U-values or $q^{\mathrm{ref}}_b$ are inconsistent.
+A large $|\varepsilon_b|$ is reported and discussed, not corrected. Because the building is synthetic, $q^{\mathrm{ref}}_b$ is a typical value for its use type and construction period, not a measurement of the same building. The source of $q^{\mathrm{ref}}_b$ is still open.
 
 \section{Output to ehubx}
 For each building $b$ the pre-processing writes three columns of 8760 rows in UTC:
@@ -192,13 +215,23 @@ For each building $b$ the pre-processing writes three columns of 8760 rows in UT
 \end{equation*}
 In ehubx these are exogenous demands; no equation of Sections 3--6 is part of the optimisation.
 
+\section{Open values}
+\begin{itemize}
+\item Setback temperatures $\theta^{\mathrm{H,sb}}$, $\theta^{\mathrm{C,sb}}$: to be chosen with a source.
+\item Ground reduction factor $b^{\mathrm{f}}$: source to be found.
+\item Benchmark $q^{\mathrm{ref}}$: source to be found.
+\item Process loads (CEA \texttt{Qhpro\_Wm2}, \texttt{Epro\_Wm2}): excluded for now, under review.
+\end{itemize}
+
 \section{Sources}
 \begin{itemize}
 \item Single-node balance \eqref{eq:ode}: REHO documentation (EPFL IPESE), \emph{Building Model}, Eq.~(4); Zapparoli et al., \emph{Sci.\ Data} 12, 1491 (2025), \emph{Heat pumps data}, Eq.~(6), \href{https://doi.org/10.1038/s41597-025-05830-y}{doi:10.1038/s41597-025-05830-y}.
 \item $A^{\mathrm{E}}$ factor 0.85 and $H^{\mathrm{T}}$ form: Schneeberger et al., \emph{18. Symposium Energieinnovation}, TU Graz (2024), Sec.~2.2, Eq.~(4), p.~5--6, citing SN~504380:2022.
 \item $c_m = 0.1/0.3/0.5$\,MJ/(m$^2$K): Zapparoli et al.\ (2025), Eq.~(4), citing Pongelli et al., \emph{Buildings} 13(1), 40 (2023).
-\item U-values by construction period: Pongelli et al.\ (2023).
-\item Use parameters and schedules: SIA 2024 (paywalled); open derived copy in the City Energy Analyst database (\emph{How are schedules defined?}).
+\item U-values and window/ERA ratio $r^{\mathrm{win}}$ by construction period: Pongelli et al.\ (2023), multi-family archetype (used as proxy for non-residential buildings).
+\item Use parameters, schedules, $g$ and $F^{\mathrm{F}}$, $n^{50}$ by construction period: City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters derived from SIA 2024 (2015), room types listed in \texttt{schedule\_references.txt}.
+\item Infiltration $n^{\mathrm{inf}} = n^{50}/20$: Hurel \& Leprince, AIVC Ventilation Information Paper 46 (2023), Sec.~2.2.
+\item Heat recovery efficiencies 0.73 and 0.68 (run-around coil): Commission Regulation (EU) No 1253/2014, Annex~III, point~2 (minimum values for non-residential ventilation units from 2018).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.
 \item Optional power limit $\bar p^{\mathrm{H}}$: Zapparoli et al.\ (2025), Eq.~(5), citing SFOE, \emph{Dimensionierung von W\"armepumpen} (2001).
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.

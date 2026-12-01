@@ -3,6 +3,19 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-01 · spec 01 (revision) · building heat demand formulation
+- **Changed:** `docs/formulation/01_building_heat_demand.{tex,md}` revised after
+  reading the CEA Swiss database (commit 6689057). Window area from window/ERA
+  ratio (f_win dropped); ventilation follows occupancy plus infiltration n50/20,
+  with heat recovery by use type; use types as a set with floor-area shares (S3 =
+  70 % office + 30 % lab); schedule OFF hours run at setback; DHW normalised per
+  reference weekday; UA calibration replaced by validation against a benchmark;
+  synthetic geometry (square footprint).
+- **Tested:** documentation only; LaTeX not compiled here (no TeX installation),
+  braces and equation references checked by script.
+- **Open issues:** setback temperatures, ground reduction factor and validation
+  benchmark need sources; process loads excluded pending review.
+
 ## 2026-11-30 · docs/formulation/01_building_heat_demand.md · heat demand spec (draft)
 - **Changed:** added the draft formulation for hourly building heat demand
   (1R1C simulation in pre-processing, output as exogenous demand) as LaTeX plus

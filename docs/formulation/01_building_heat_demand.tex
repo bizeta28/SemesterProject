@@ -31,9 +31,9 @@ All powers are in kW, energies in kWh, temperatures in $^\circ$C, time step $\De
 \Tset &= \{1,\dots,8760\} &&: \text{hours of the year, } t=1 \text{ is 1 Jan 00:00 UTC}\\
 \Bset &= \{1,\dots,9\} &&: \text{buildings (3 scenarios} \times \text{3 sites)}\\
 \Kset &= \{\mathrm{N},\mathrm{E},\mathrm{S},\mathrm{W}\} &&: \text{facade orientations}\\
-\mathcal{L} &= \{\text{light},\text{medium},\text{heavy}\} &&: \text{construction classes}
+\mathcal{M} &= \{\text{light},\text{medium},\text{heavy}\} &&: \text{construction (thermal mass) classes}
 \end{align*}
-Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a use type $u(b)$ (office, clinic, university/lab) and a construction class $l(b)\in\mathcal{L}$.
+Each building $b$ has a site $s(b)$ (weather station SMA, LUG or PUY), a use type $u(b)$ (office, clinic, university/lab) and a construction class $m(b)\in\mathcal{M}$.
 
 \section{Parameters}
 
@@ -70,7 +70,7 @@ f^{\mathrm{win}}_{b} & Window share of facade area & --\\
 U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Thermal transmittance of walls, windows, roof, floor & W/(m$^2$K)\\
 b^{\mathrm{f}}_b & Reduction factor for heat loss to ground & --\\
 n^{\mathrm{air}}_b & Air change rate (infiltration + ventilation) & 1/h\\
-c_{l} & Specific heat capacity of class $l$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
+c_{m} & Specific heat capacity of class $m$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
 g_b & Solar energy transmittance of glazing & --\\
 F^{\mathrm{sh}}_b & Shading / frame reduction factor & --\\
 \bottomrule
@@ -123,7 +123,7 @@ UA_b &= H^{\mathrm{T}}_b + H^{\mathrm{V}}_b && \text{[kW/K]} \label{eq:UA}
 
 \paragraph{Heat capacity.}
 \begin{equation}
-C_b = \frac{c_{l(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{UA_b}\quad \text{[h]} \label{eq:C}
+C_b = \frac{c_{m(b)}\, A^{\mathrm{E}}_b}{3.6\cdot 10^{6}} \quad \text{[kWh/K]}, \qquad \tau_b = \frac{C_b}{UA_b}\quad \text{[h]} \label{eq:C}
 \end{equation}
 
 \paragraph{Gains (for all $t\in\Tset$).}
@@ -196,7 +196,7 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \begin{itemize}
 \item Single-node balance \eqref{eq:ode}: REHO documentation (EPFL IPESE), \emph{Building Model}, Eq.~(4); Zapparoli et al., \emph{Sci.\ Data} 12, 1491 (2025), \emph{Heat pumps data}, Eq.~(6), \href{https://doi.org/10.1038/s41597-025-05830-y}{doi:10.1038/s41597-025-05830-y}.
 \item $A^{\mathrm{E}}$ factor 0.85 and $H^{\mathrm{T}}$ form: Schneeberger et al., \emph{18. Symposium Energieinnovation}, TU Graz (2024), Sec.~2.2, Eq.~(4), p.~5--6, citing SN~504380:2022.
-\item $c_l = 0.1/0.3/0.5$\,MJ/(m$^2$K): Zapparoli et al.\ (2025), Eq.~(4), citing Pongelli et al., \emph{Buildings} 13(1), 40 (2023).
+\item $c_m = 0.1/0.3/0.5$\,MJ/(m$^2$K): Zapparoli et al.\ (2025), Eq.~(4), citing Pongelli et al., \emph{Buildings} 13(1), 40 (2023).
 \item U-values by construction period: Pongelli et al.\ (2023).
 \item Use parameters and schedules: SIA 2024 (paywalled); open derived copy in the City Energy Analyst database (\emph{How are schedules defined?}).
 \item DHW 10$\to$60\,$^\circ$C: REHO documentation, Eq.~(20); CESAR-P documentation, \emph{SIA2024 DHW demand}.

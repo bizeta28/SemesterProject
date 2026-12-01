@@ -7,7 +7,7 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Changed:** setback = setpoint minus (heating) / plus (cooling) a depth Δθ^sb per use
   type: office 3.0 K, hospital 2.7 K from CESAR-P SIA 2024 nominal profiles; lab uses the
   office value (sensitivity 0). CEA setback values not used (unsourced). Ground factor
-  b_f = 0.7 from CEA (`B_F`, citing SIA 380/1), sensitivity 0.5 from TABULA (IWU 2013, Table 2). Both removed from "Open values". CESAR-P
+  b_f = 0.7 from CEA (`B_F`, citing SIA 380/1), no sensitivity. Both removed from "Open values". CESAR-P
   files (commit 24a7b90, AGPL-3.0) committed unmodified to `data/raw/cesarp/` with README.
 - **Tested:** setpoint values read from the files by script; hashes match an independent
   download. Spec not compiled here.

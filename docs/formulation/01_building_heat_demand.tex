@@ -75,7 +75,7 @@ r^{\mathrm{win}}_{b} & Window area per energy reference area, from the archetype
 \text{Symbol} & Description & Unit\\
 \midrule
 U^{\mathrm{wl}}_b,\,U^{\mathrm{wd}}_b,\,U^{\mathrm{r}}_b,\,U^{\mathrm{f}}_b & Thermal transmittance of walls, windows, roof, floor & W/(m$^2$K)\\
-b^{\mathrm{f}}_b & Reduction factor for heat loss to ground & --\\
+b^{\mathrm{f}}_b & Reduction factor for heat loss to ground, $0.7$ (CEA, citing SIA\,380/1) & --\\
 n^{50}_b & Air change rate at 50\,Pa pressure difference & 1/h\\
 c_{m} & Specific heat capacity of class $m$ per m$^2$ of $A^{\mathrm{E}}$ & J/(m$^2$K)\\
 g_b & Solar energy transmittance of glazing & --\\
@@ -94,7 +94,7 @@ q^{\mathrm{p}}_u,\,q^{\mathrm{app}}_u,\,q^{\mathrm{li}}_u & Peak heat gains from
 \chi^{\mathrm{H}}_{u,t} & Heating mode from the schedule: 1 if SETPOINT, 0 if SETBACK or OFF & --\\
 \chi^{\mathrm{C}}_{u,t} & Cooling mode from the schedule: 1 if SETPOINT, 0 if SETBACK or OFF & --\\
 \theta^{\mathrm{H,set}}_u,\,\theta^{\mathrm{C,set}}_u & Heating and cooling setpoints & $^\circ$C\\
-\theta^{\mathrm{H,sb}},\,\theta^{\mathrm{C,sb}} & Heating and cooling setback temperatures (our values, not CEA) & $^\circ$C\\
+\Delta\theta^{\mathrm{sb}}_u & Setback depth: office 3.0, hospital 2.7, lab 3.0 (office value assumed; sensitivity 0). CESAR-P SIA\,2024 nominal profiles, not CEA & K\\
 V^{\mathrm{e}}_u & Outdoor air flow per person & L/(s$\cdot$person)\\
 \eta^{\mathrm{HR}}_u & Ventilation heat recovery efficiency (office 0, hospital 0.73, lab 0.68) & --\\
 v^{\mathrm{DHW}}_u & DHW volume per person and occupied day & L/(person$\cdot$d)\\
@@ -177,10 +177,10 @@ Process loads listed by CEA (hospital process heat, lab process electricity) are
 
 \paragraph{Setpoints.} The schedule mode decides between setpoint and setback; OFF is treated as setback, so the building never floats freely:
 \begin{align}
-\theta^{\mathrm{H}}_{b,t} &= \chi^{\mathrm{H}}_{u,t}\,\theta^{\mathrm{H,set}}_u + \big(1-\chi^{\mathrm{H}}_{u,t}\big)\,\theta^{\mathrm{H,sb}} \label{eq:thetaH}\\
-\theta^{\mathrm{C}}_{b,t} &= \chi^{\mathrm{C}}_{u,t}\,\theta^{\mathrm{C,set}}_u + \big(1-\chi^{\mathrm{C}}_{u,t}\big)\,\theta^{\mathrm{C,sb}} \label{eq:thetaC}
+\theta^{\mathrm{H}}_{b,t} &= \chi^{\mathrm{H}}_{u,t}\,\theta^{\mathrm{H,set}}_u + \big(1-\chi^{\mathrm{H}}_{u,t}\big)\big(\theta^{\mathrm{H,set}}_u - \Delta\theta^{\mathrm{sb}}_u\big) \label{eq:thetaH}\\
+\theta^{\mathrm{C}}_{b,t} &= \chi^{\mathrm{C}}_{u,t}\,\theta^{\mathrm{C,set}}_u + \big(1-\chi^{\mathrm{C}}_{u,t}\big)\big(\theta^{\mathrm{C,set}}_u + \Delta\theta^{\mathrm{sb}}_u\big) \label{eq:thetaC}
 \end{align}
-For a mixed building, $u$ is the use type with the largest share $w_{b,u}$ (office and lab have the same CEA setpoints, so for S3 the choice does not change the values).
+For a mixed building, $u$ is the use type with the largest share $w_{b,u}$ (office and lab have the same CEA setpoints, so for S3 the choice does not change the values). $\Delta\theta^{\mathrm{sb}}_u$ is the difference between the occupied and the unoccupied value of the setpoint profile in the CESAR-P SIA\,2024 nominal data set (office: heating 20.3/17.3\,$^\circ$C, cooling 26.0/29.0\,$^\circ$C; hospital: 20.8/18.1\,$^\circ$C and 26.0/28.7\,$^\circ$C). CEA's own setback values (\texttt{Ths\_setb\_C}, \texttt{Tcs\_setb\_C}) are not used because CEA documents them as carried over from an older database without source. CESAR-P has no laboratory profile; the lab uses the office value, with a sensitivity of no lab setback ($\Delta\theta^{\mathrm{sb}}_{\mathrm{lab}} = 0$). Only the depth is taken from CESAR-P; the timing (when $\chi=0$) always comes from the CEA schedules. The CEA hospital schedule is SETPOINT at every hour, so $\Delta\theta^{\mathrm{sb}}_{\mathrm{hospital}}$ is never applied (the CESAR-P hospital profile does set back at night, as an average over the hospital's room mix; not used).
 
 \paragraph{Time zone.} CEA schedules $\sigma^{\mathrm{loc}}$ are in local time, as one weekday, one Saturday and one Sunday profile. They are mapped to the calendar of 2035 and shifted to UTC with the offset $\delta_t\in\{1,2\}$\,h (CET/CEST):
 \begin{equation}
@@ -244,8 +244,6 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 
 \section{Open values}
 \begin{itemize}
-\item Setback temperatures $\theta^{\mathrm{H,sb}}$, $\theta^{\mathrm{C,sb}}$: to be chosen with a source.
-\item Ground reduction factor $b^{\mathrm{f}}$: source to be found.
 \item Benchmark $q^{\mathrm{ref}}$: source to be found.
 \item Process loads (CEA \texttt{Qhpro\_Wm2}, \texttt{Epro\_Wm2}): excluded for now, under review.
 \end{itemize}
@@ -264,6 +262,8 @@ In ehubx these are exogenous demands; no equation of Sections 3--6 is part of th
 \item Sun position: Reda and Andreas, \emph{Solar Energy} 76, 577--589 (2004), \href{https://doi.org/10.1016/j.solener.2003.12.003}{doi:10.1016/j.solener.2003.12.003}, as implemented in pvlib python: Holmgren et al., \emph{J.\ Open Source Softw.} 3(29), 884 (2018), \href{https://doi.org/10.21105/joss.00884}{doi:10.21105/joss.00884}.
 \item Isotropic-sky transposition \eqref{eq:Ivert}: Liu and Jordan, \emph{Solar Energy} 7, 53--74 (1963), \href{https://doi.org/10.1016/0038-092X(63)90006-9}{doi:10.1016/0038-092X(63)90006-9}. Known bias: it underestimates irradiance on sun-facing facades on clear days (no circumsolar or horizon brightening); the Perez model is the sensitivity check.
 \item Footprint, storeys, storey height: Federal Statistical Office (BFS), Federal Register of Buildings and Dwellings (GWR), public data (level A), free use with attribution, downloaded 1 Dec 2026.
+\item Setback depth $\Delta\theta^{\mathrm{sb}}_u$: CESAR-P (Empa, \texttt{hues-platform/cesar-p-core}, commit \texttt{24a7b90}, AGPL-3.0), \texttt{SIA2024\_OFFICE\_nominal.csvy} and \texttt{SIA2024\_HOSPITAL\_nominal.csvy}, derived from SIA 2024 (2016).
+\item Ground reduction factor $b^{\mathrm{f}} = 0.7$: CEA, \texttt{cea/demand/constants.py} (\texttt{B\_F}), commit \texttt{6689057}, stated there as ``according to values of SIA 380/1'' (edition and table not given; SIA 380/1 not checked, paywalled).
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
 \end{itemize}
 

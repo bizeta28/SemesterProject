@@ -3,6 +3,15 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-11-30 · docs/formulation/01_building_heat_demand.md · heat demand spec (draft)
+- **Changed:** added the draft formulation for hourly building heat demand
+  (1R1C simulation in pre-processing, output as exogenous demand) as LaTeX plus
+  a Markdown summary. No code or case inputs changed.
+- **Tested:** the `.tex` compiles with `pdflatex` (4 pages).
+- **Open issues:** not yet approved. Reference annual demand per building,
+  SIA 2024 values (paywalled) and coverage of hospital/lab use types in the
+  open CEA schedules are still to be confirmed.
+
 ## 2026-11-30 · no spec · ordered figure folders
 - **Changed:** `src/plotting.py` writes into one tree under `figures/`
   ordered by stage: `00_style/` (palette), `01_inputs/<topic>/<variant>/`

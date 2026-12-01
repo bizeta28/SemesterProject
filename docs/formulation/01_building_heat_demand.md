@@ -20,7 +20,9 @@ ideal setpoint controller:
   1971-1980 ETH Hoenggerberg research buildings;
   U-values and window/ERA ratio from Pongelli et al. (2023) archetypes; heat capacity
   per construction class; gains, setpoints, outdoor air, DHW and schedules from SIA 2024
-  via the CEA Swiss database (schedules shifted to UTC); setback temperatures are ours.
+  via the CEA Swiss database (schedules shifted to UTC); setback depth (setpoint -3.0 K office
+  and lab, -2.7 K hospital; cooling + the same) from CESAR-P SIA 2024 profiles; ground factor
+  b_f = 0.7 (CEA, citing SIA 380/1).
 - Ventilation follows occupancy, plus infiltration n50/20; heat recovery
   0 (office), 0.73 (hospital), 0.68 (lab).
 - Hours that CEA marks OFF are run at the setback temperature.
@@ -28,7 +30,6 @@ ideal setpoint controller:
 - No calibration: the annual space-heating demand is validated against a benchmark
   and the deviation is reported.
 
-**Open values:** setback temperatures, ground reduction factor, validation benchmark,
-process loads (excluded for now).
+**Open values:** validation benchmark, process loads (excluded for now).
 
 **Cases:** none yet. Inputs for the S1-S3 cases will be generated from it once approved.

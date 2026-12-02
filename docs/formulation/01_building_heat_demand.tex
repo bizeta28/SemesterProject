@@ -4,6 +4,9 @@
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
+\usepackage[european]{circuitikz}
+\usepackage{xcolor}
+\newenvironment{proposed}{\color{blue}}{}
 \usepackage[hidelinks]{hyperref}
 
 \newcommand{\R}{\mathbb{R}}
@@ -14,7 +17,7 @@
 
 \title{Hourly Building Heat Demand Profiles:\\ Model Formulation (single-node 1R1C)}
 \author{Semester Project, Empa UESL}
-\date{Draft, revised 1 December 2026}
+\date{Draft, revised 2 December 2026\\[2pt] {\color{blue}\small Blue: proposed extension to 5R1C (Section~\ref{sec:5r1c}), not implemented.}}
 
 \begin{document}
 \maketitle
@@ -199,6 +202,35 @@ Because ventilation \eqref{eq:HV} and DHW \eqref{eq:VDHW} follow $\sigma^{\mathr
 
 \section{Space heating and cooling: hourly simulation}
 
+Figure~\ref{fig:circuit} shows the thermal network of Eq.~\eqref{eq:ode} as its electrical analogue: temperature corresponds to voltage, heat flow to current, a heat-loss coefficient to a conductance and the heat capacity to a capacitor. The reference node (ground) is $0\,^\circ$C.
+
+\begin{figure}[ht]
+\centering
+\begin{circuitikz}[scale=0.82, transform shape]
+  % outdoor air: temperature imposed by the weather (voltage source)
+  \draw (0,0) to[V, l=$T^{\mathrm{amb}}_{s(b),t}$] (0,3)
+        -- (1,3);
+  % transmission (constant) and ventilation (time-varying) in parallel
+  \draw (1,3) -- (1,4.2) to[R, l=$H^{\mathrm{T}}_b$] (4.2,4.2) -- (4.2,3);
+  \draw (1,3) -- (1,1.8) to[vR, l_=$H^{\mathrm{V}}_{b,t}$] (4.2,1.8) -- (4.2,3);
+  % single building node
+  \draw (4.2,3) -- (15.5,3);
+  \draw (5.4,3) node[circ]{} node[above=4pt]{$T^{\mathrm{in}}_{b,t}$};
+  % heat capacity of the whole building
+  \draw (6.8,3) to[C, l_=$C_b$, *-] (6.8,0);
+  % heat flows into the node (arrow up) and out of it (arrow down)
+  \draw (9.2,0) to[american current source, l_=$\dot Q^{\mathrm{int}}_{b,t}+\dot Q^{\mathrm{sol}}_{b,t}$, -*] (9.2,3);
+  \draw (12.6,0) to[american current source, l_=$\dot Q^{\mathrm{H}}_{b,t}$, -*] (12.6,3);
+  \draw (15.5,3) to[american current source, l=$\dot Q^{\mathrm{C}}_{b,t}$] (15.5,0);
+  % reference (0 degC)
+  \draw (0,0) -- (15.5,0);
+  \draw (6.8,0) node[ground]{};
+\end{circuitikz}
+\vspace{2mm}
+\caption{Equivalent circuit of the single-node (1R1C) building model, Eq.~\eqref{eq:ode}. Conductances are labelled with their heat-loss coefficients in kW/K: $H^{\mathrm{T}}_b$ (transmission, constant, Eq.~\eqref{eq:HT}) and $H^{\mathrm{V}}_{b,t}$ (infiltration and ventilation, varies with occupancy, Eq.~\eqref{eq:HV}); together $UA_{b,t}$ (Eq.~\eqref{eq:UA}). $C_b$ in kWh/K (Eq.~\eqref{eq:C}) holds the whole building mass, so air, surfaces and mass share the temperature $T^{\mathrm{in}}_{b,t}$. Internal and solar gains (Eqs.~\eqref{eq:Qint}--\eqref{eq:Qsol}) and heating enter the node; cooling leaves it. $\dot Q^{\mathrm{H}}$ and $\dot Q^{\mathrm{C}}$ are set by the controller, Eqs.~\eqref{eq:QH}--\eqref{eq:QC}, and limited by Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax}.}
+\label{fig:circuit}
+\end{figure}
+
 State and output variables, for all $b\in\Bset$, $t\in\Tset$:
 \begin{align*}
 T^{\mathrm{in}}_{b,t}\in\R &: \text{indoor temperature at the start of hour } t \text{ in } ^\circ\mathrm{C}\\
@@ -232,6 +264,148 @@ T^{\mathrm{in}}_{b,1} = T^{\mathrm{in}}_{b,8761}\ \text{(end of the first pass)}
 \end{equation}
 and keep only the second pass.
 
+
+\begin{proposed}
+\section{Proposed extension: 5R1C network (not implemented)}\label{sec:5r1c}
+
+\paragraph{Why.} In the single node of Section~4 the heating reheats the whole building mass before the air reaches the setpoint after a setback; without the power limit this gives about 830\,kW in S1 after each setback, and with it 66\,\% of the S1 heating sits at the limit. The 5R1C network of ISO~13790 (Annex~C), as written in SIA Merkblatt 2044 and implemented in CEA, separates air, internal surfaces and mass (Figure~\ref{fig:circuit5}). The capacitance sits on the mass node; heating and cooling act on the air node, which has no capacitance, and the setpoints apply to the air temperature. Sections 2 and 3 (except the items below) and the sections on DHW, validation and output are unchanged. If approved, this section replaces Eqs.~\eqref{eq:Tfree}--\eqref{eq:Tnext}, \eqref{eq:ode} and \eqref{eq:warmup}.
+
+\begin{figure}[ht]
+\centering
+\begin{circuitikz}[scale=0.74, transform shape, color=blue]
+  % outdoor rail at T_amb
+  \draw (0,0) to[V, l=$T^{\mathrm{amb}}_{s(b),t}$] (0,6) -- (11,6);
+  % outdoor -> mass (opaque), outdoor -> surface (windows), outdoor -> air (ventilation)
+  \draw (3,6) to[R, l_=$H^{\mathrm{em}}_b$] (3,3);
+  \draw (7,6) to[R, l_=$H^{\mathrm{w}}_b$] (7,3);
+  \draw (11,6) to[vR, l_=$H^{\mathrm{ea}}_{b,t}$] (11,3);
+  % mass -- surface -- air
+  \draw (3,3) to[R, l=$H^{\mathrm{mc}}_b$, *-*] (7,3) to[R, l=$H^{\mathrm{ac}}_b$, -*] (11,3) -- (16,3);
+  \draw (3,3) node[above left]{$\theta^{\mathrm{m}}_{b,t}$};
+  \draw (7,3) node[above left]{$\theta^{\mathrm{c}}_{b,t}$};
+  \draw (11,3) node[above left]{$\theta^{\mathrm{a}}_{b,t}$};
+  % capacitance on the mass node only
+  \draw (3,3) to[C, l=$C_b$] (3,0);
+  % gains to the three nodes
+  \draw (1.6,0) to[american current source, l=$\Phi^{\mathrm{m}}_{b,t}$] (1.6,3) -- (3,3);
+  \draw (7,0) to[american current source, l_=$\Phi^{\mathrm{c}}_{b,t}$] (7,3);
+  \draw (12.3,0) to[american current source, l_=$\Phi^{\mathrm{a}}_{b,t}$, -*] (12.3,3);
+  % heating and cooling on the air node
+  \draw (14.1,0) to[american current source, l_=$\dot Q^{\mathrm{H}}_{b,t}$, -*] (14.1,3);
+  \draw (16,3) to[american current source, l=$\dot Q^{\mathrm{C}}_{b,t}$] (16,0);
+  % reference (0 degC)
+  \draw (0,0) -- (16,0);
+  \draw (3,0) node[ground]{};
+\end{circuitikz}
+\vspace{2mm}
+\caption{Equivalent circuit of the 5R1C model (ISO~13790, Annex~C; SIA~2044), in kW/K and kWh/K. Nodes: mass $\theta^{\mathrm{m}}$, internal surfaces $\theta^{\mathrm{c}}$, indoor air $\theta^{\mathrm{a}}$. Conductances: $H^{\mathrm{ea}}_{b,t}$ outdoor--air (ventilation and infiltration, $=H^{\mathrm{V}}_{b,t}$), $H^{\mathrm{ac}}_b$ air--surface, $H^{\mathrm{w}}_b$ surface--outdoor (windows), $H^{\mathrm{mc}}_b$ mass--surface, $H^{\mathrm{em}}_b$ mass--outdoor (opaque elements, chosen so that $H^{\mathrm{em}}_b$ in series with $H^{\mathrm{mc}}_b$ gives the opaque transmission). $C_b$ on the mass node only. Internal and solar gains are split into $\Phi^{\mathrm{a}}$, $\Phi^{\mathrm{c}}$, $\Phi^{\mathrm{m}}$; heating and cooling act on the air node.}
+\label{fig:circuit5}
+\end{figure}
+
+\subsection*{New parameters}
+\begin{longtable}{>{$}l<{$} p{8.6cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+\Lambda^{\mathrm{t}} & Area of all internal surfaces facing the zone per m$^2$ of $A^{\mathrm{E}}$, $4.5$ & --\\
+\Lambda^{\mathrm{m}}_{m} & Effective mass area per m$^2$ of $A^{\mathrm{E}}$ for mass class $m$: $2.5$ if $c_m \le 165$\,kJ/(m$^2$K) (light), $3.2$ otherwise (medium, heavy) & --\\
+h^{\mathrm{is}} & Heat transfer coefficient air node -- surface node, $3.45$ & W/(m$^2$K)\\
+h^{\mathrm{ms}} & Heat transfer coefficient mass node -- surface node, $9.1$ & W/(m$^2$K)\\
+h^{\mathrm{ic}} & Total internal heat transfer coefficient (convection + radiation), $9.1$ & W/(m$^2$K)\\
+f^{\mathrm{sa}} & Share of the solar gains that goes to the air node, $0.1$ & --\\
+f^{\mathrm{r,li}},\,f^{\mathrm{r,p}},\,f^{\mathrm{r,app}} & Radiative share of the gains from lighting, people, appliances: $0.7$, $0.5$, $0.2$ (the rest is convective, to the air node) & --\\
+q^{\mathrm{test}} & Test power of the controller, $10$ & W/m$^2$\\
+\bottomrule
+\end{longtable}
+Sources for each value are listed at the end of this section.
+
+\subsection*{Derived quantities}
+\paragraph{Split of the transmission.} $H^{\mathrm{T}}_b$ of Eq.~\eqref{eq:HT} is split into the windows (no thermal mass) and the opaque elements:
+\begin{equation}
+H^{\mathrm{w}}_b = 10^{-3}\, U^{\mathrm{wd}}_b A^{\mathrm{wd}}_b, \qquad H^{\mathrm{op}}_b = H^{\mathrm{T}}_b - H^{\mathrm{w}}_b \qquad \text{[kW/K]} \label{eq:Hwop}
+\end{equation}
+$UA_{b,t}$, Eq.~\eqref{eq:UA}, is then only used for the design loads, Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax}.
+
+\paragraph{Areas and conductances.}
+\begin{align}
+A^{\mathrm{t}}_b &= \Lambda^{\mathrm{t}} A^{\mathrm{E}}_b, \qquad A^{\mathrm{m}}_b = \Lambda^{\mathrm{m}}_{m(b)} A^{\mathrm{E}}_b && \text{[m$^2$]} \label{eq:At}\\
+H^{\mathrm{ea}}_{b,t} &= H^{\mathrm{V}}_{b,t} && \text{outdoor -- air (ventilation, infiltration)} \label{eq:Hea}\\
+H^{\mathrm{ac}}_b &= 10^{-3}\, h^{\mathrm{is}} A^{\mathrm{t}}_b && \text{air -- surface} \label{eq:Hac}\\
+H^{\mathrm{w}}_b &= \text{Eq.~\eqref{eq:Hwop}} && \text{surface -- outdoor (windows)} \nonumber\\
+H^{\mathrm{mc}}_b &= 10^{-3}\, h^{\mathrm{ms}} A^{\mathrm{m}}_b && \text{mass -- surface} \label{eq:Hmc}\\
+H^{\mathrm{em}}_b &= \Big(\frac{1}{H^{\mathrm{op}}_b} - \frac{1}{H^{\mathrm{mc}}_b}\Big)^{-1} && \text{mass -- outdoor (opaque elements)} \label{eq:Hem}
+\end{align}
+all in kW/K. $H^{\mathrm{em}}$ is chosen so that $H^{\mathrm{em}}$ in series with $H^{\mathrm{mc}}$ gives the opaque transmission $H^{\mathrm{op}}$; this requires $H^{\mathrm{op}}_b < H^{\mathrm{mc}}_b$, which the code checks. Heat recovery enters only through $H^{\mathrm{V}}$, Eq.~\eqref{eq:HV}. $C_b$ (Eq.~\eqref{eq:C}) is unchanged and sits on the mass node only.
+
+\paragraph{Gains split to the three nodes.} Write $\dot Q^{\mathrm{p}}_{b,t}$, $\dot Q^{\mathrm{app}}_{b,t}$, $\dot Q^{\mathrm{li}}_{b,t}$ for the three terms of Eq.~\eqref{eq:Qint} and $\dot Q^{\mathrm{rad}}_{b,t} = f^{\mathrm{r,li}}\dot Q^{\mathrm{li}}_{b,t} + f^{\mathrm{r,p}}\dot Q^{\mathrm{p}}_{b,t} + f^{\mathrm{r,app}}\dot Q^{\mathrm{app}}_{b,t}$ for their radiative part. Then [kW]
+\begin{align}
+\Phi^{\mathrm{a}}_{b,t} &= f^{\mathrm{sa}}\dot Q^{\mathrm{sol}}_{b,t} + \dot Q^{\mathrm{int}}_{b,t} - \dot Q^{\mathrm{rad}}_{b,t} && \text{air node} \label{eq:Phia}\\
+\Phi^{\mathrm{c}}_{b,t} &= f^{\mathrm{ic}}_b\, \dot Q^{\mathrm{rad}}_{b,t} + (1-f^{\mathrm{sa}})\, f^{\mathrm{sc}}_b\, \dot Q^{\mathrm{sol}}_{b,t} && \text{surface node} \label{eq:Phic}\\
+\Phi^{\mathrm{m}}_{b,t} &= f^{\mathrm{im}}_b\, \dot Q^{\mathrm{rad}}_{b,t} + (1-f^{\mathrm{sa}})\, f^{\mathrm{sm}}_b\, \dot Q^{\mathrm{sol}}_{b,t} && \text{mass node} \label{eq:Phim}
+\end{align}
+with the distribution factors
+\begin{align}
+f^{\mathrm{ic}}_b &= \frac{A^{\mathrm{t}}_b - A^{\mathrm{m}}_b - 10^3 H^{\mathrm{w}}_b/h^{\mathrm{ic}}}{A^{\mathrm{t}}_b}, &
+f^{\mathrm{sc}}_b &= \frac{A^{\mathrm{t}}_b - A^{\mathrm{m}}_b - A^{\mathrm{wd}}_b - 10^3 H^{\mathrm{w}}_b/h^{\mathrm{ic}}}{A^{\mathrm{t}}_b - A^{\mathrm{wd}}_b}, \nonumber\\
+f^{\mathrm{im}}_b &= \frac{A^{\mathrm{m}}_b}{A^{\mathrm{t}}_b}, &
+f^{\mathrm{sm}}_b &= \frac{A^{\mathrm{m}}_b}{A^{\mathrm{t}}_b - A^{\mathrm{wd}}_b}. \label{eq:fdist}
+\end{align}
+The factors do not sum to one: the parts of the radiative and solar gains given by the terms with $H^{\mathrm{w}}_b$ in \eqref{eq:fdist} are treated as lost through the windows directly (SIA 2044). Unlike CEA, the gains are not multiplied by 0.9.
+
+\subsection*{Hourly simulation}
+State and output variables, for all $b\in\Bset$, $t\in\Tset$:
+\begin{align*}
+\theta^{\mathrm{m}}_{b,t}\in\R &: \text{mass temperature at the end of hour } t \text{ in } ^\circ\mathrm{C}\ (\theta^{\mathrm{m}}_{b,0} \text{ from the warm-up})\\
+\theta^{\mathrm{c}}_{b,t},\ \theta^{\mathrm{a}}_{b,t}\in\R &: \text{surface and air temperature, hourly means, in } ^\circ\mathrm{C}\\
+\dot Q^{\mathrm{H}}_{b,t},\ \dot Q^{\mathrm{C}}_{b,t}\in\R_{\ge 0} &: \text{space-heating and space-cooling demand in kW}
+\end{align*}
+
+\paragraph{One hour of the network.} For a given net heating power $\Phi$ [kW] ($\Phi>0$ heating, $\Phi<0$ cooling), all fed to the air node, and with $\theta^{\mathrm{e}}_t = T^{\mathrm{amb}}_{s(b),t}$ (index $b$ dropped):
+\begin{align}
+H^1_t &= \Big(\frac{1}{H^{\mathrm{ea}}_t} + \frac{1}{H^{\mathrm{ac}}}\Big)^{-1},\qquad H^2_t = H^1_t + H^{\mathrm{w}},\qquad H^3_t = \Big(\frac{1}{H^2_t} + \frac{1}{H^{\mathrm{mc}}}\Big)^{-1} \label{eq:H123}\\
+\Phi^{\mathrm{m,tot}}_t(\Phi) &= \Phi^{\mathrm{m}}_t + H^{\mathrm{em}}\theta^{\mathrm{e}}_t + \frac{H^3_t}{H^2_t}\Big[\Phi^{\mathrm{c}}_t + H^{\mathrm{w}}\theta^{\mathrm{e}}_t + H^1_t\Big(\frac{\Phi^{\mathrm{a}}_t + \Phi}{H^{\mathrm{ea}}_t} + \theta^{\mathrm{e}}_t\Big)\Big] \label{eq:Phimtot}\\
+\theta^{\mathrm{m}}_t &= \frac{\theta^{\mathrm{m}}_{t-1}\big(C/\Delta t - \tfrac12(H^3_t + H^{\mathrm{em}})\big) + \Phi^{\mathrm{m,tot}}_t(\Phi)}{C/\Delta t + \tfrac12(H^3_t + H^{\mathrm{em}})},\qquad \bar\theta^{\mathrm{m}}_t = \tfrac12\big(\theta^{\mathrm{m}}_t + \theta^{\mathrm{m}}_{t-1}\big) \label{eq:thetam}\\
+\theta^{\mathrm{c}}_t &= \frac{H^{\mathrm{mc}}\bar\theta^{\mathrm{m}}_t + \Phi^{\mathrm{c}}_t + H^{\mathrm{w}}\theta^{\mathrm{e}}_t + H^1_t\big((\Phi^{\mathrm{a}}_t + \Phi)/H^{\mathrm{ea}}_t + \theta^{\mathrm{e}}_t\big)}{H^{\mathrm{mc}} + H^{\mathrm{w}} + H^1_t} \label{eq:thetac}\\
+\theta^{\mathrm{a}}_t &= \frac{H^{\mathrm{ac}}\theta^{\mathrm{c}}_t + H^{\mathrm{ea}}_t\theta^{\mathrm{e}}_t + \Phi^{\mathrm{a}}_t + \Phi}{H^{\mathrm{ac}} + H^{\mathrm{ea}}_t} \label{eq:thetaa}
+\end{align}
+Equation~\eqref{eq:thetam} is the Crank--Nicolson step of ISO~13790 for the mass node, stable for any $\Delta t$ (the 1R1C stability check $\tau_b > 10\,\Delta t$ is dropped). All temperatures are affine in $\Phi$.
+
+\paragraph{Controller (SIA 2044, Eq.~64; ISO 13790, C.4).} For every hour, in this order:
+\begin{enumerate}
+\item Free-floating: $\theta^{\mathrm{a},0}_t = \theta^{\mathrm{a}}_t(0)$ from \eqref{eq:H123}--\eqref{eq:thetaa}. If $\theta^{\mathrm{H}}_t \le \theta^{\mathrm{a},0}_t \le \theta^{\mathrm{C}}_t$, then $\dot Q^{\mathrm{H}}_t = \dot Q^{\mathrm{C}}_t = 0$.
+\item Otherwise, with the target $\theta^\star_t = \theta^{\mathrm{H}}_t$ if $\theta^{\mathrm{a},0}_t < \theta^{\mathrm{H}}_t$, else $\theta^{\mathrm{C}}_t$, and the test power $\Phi^{10} = 10^{-3} q^{\mathrm{test}} A^{\mathrm{E}}$:
+\begin{equation}
+\Phi^{\mathrm{un}}_t = \Phi^{10}\,\frac{\theta^\star_t - \theta^{\mathrm{a},0}_t}{\theta^{\mathrm{a}}_t(\Phi^{10}) - \theta^{\mathrm{a},0}_t} \label{eq:Phiun}
+\end{equation}
+is the unlimited power that brings the air exactly to $\theta^\star_t$ (exact, because $\theta^{\mathrm{a}}_t$ is affine in $\Phi$).
+\item Limit to the plant: $\dot Q^{\mathrm{H}}_t = \min\{\dot Q^{\mathrm{H,max}},\ \max(0,\Phi^{\mathrm{un}}_t)\}$, $\dot Q^{\mathrm{C}}_t = \min\{\dot Q^{\mathrm{C,max}},\ \max(0,-\Phi^{\mathrm{un}}_t)\}$, with the limits of Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax}, unchanged.
+\item Update the state with the power actually delivered: $\theta^{\mathrm{m}}_t$ from \eqref{eq:thetam} with $\Phi = \dot Q^{\mathrm{H}}_t - \dot Q^{\mathrm{C}}_t$, and report $\theta^{\mathrm{a}}_t$, $\theta^{\mathrm{c}}_t$ for the same $\Phi$.
+\end{enumerate}
+$UA_{b,t}$ in the design loads is slightly larger than the steady-state loss of the network (which adds the surface resistance $1/H^{\mathrm{ac}}$ in front of $H^{\mathrm{T}}$), so the limits are on the safe side. With the air node free of mass the limits are expected to bind in few hours; the code reports the hours at the limit and the hours with $\theta^{\mathrm{a}}$ more than 0.5\,K outside $[\theta^{\mathrm{H}},\theta^{\mathrm{C}}]$.
+
+\paragraph{Initial condition (warm-up).} Run the year once with $\theta^{\mathrm{m}}_{b,0} = \theta^{\mathrm{H}}_{b,1}$, then run it again starting from $\theta^{\mathrm{m}}_{b,0} = \theta^{\mathrm{m}}_{b,8760}$ (end of the first pass), and keep only the second pass.
+
+\subsection*{Open choices}
+\begin{itemize}
+\item Keep the design-load limits with 5R1C (recommended), or drop them (CEA: 500\,W/m$^2$, effectively none).
+\item Heating and cooling delivered 100\,\% to the air node (convective, ISO~13790 default). CEA splits them by emission system (radiators, floor heating); this is our assumption.
+\item ISO 13790 and SIA 2044 relate $\Lambda^{\mathrm{t}}$, $\Lambda^{\mathrm{m}}$ and the gains to the conditioned floor area; we use $A^{\mathrm{E}}$ throughout.
+\item Our heavy $c_m = 0.5$\,MJ/(m$^2$K) is about twice the ISO 13790 ``heavy'' class (0.26\,MJ/(m$^2$K), value not checked in the standard); sensitivity with $0.26$.
+\end{itemize}
+
+\subsection*{Sources for the new parameters and equations}
+{\sloppy
+\begin{itemize}
+\item Network, conductances \eqref{eq:At}--\eqref{eq:Hem}, mass step \eqref{eq:H123}--\eqref{eq:thetaa}: ISO 13790:2008, Annex C (C.2--C.3), and SIA Merkblatt 2044:2011 with Korrigenda C1 and C2, Eqs.~(7)--(16), as implemented in CEA, \texttt{cea/demand/rc\_model\_SIA.py}, commit \texttt{6689057}. The standards themselves were not checked (paywalled); the equations follow CEA's code.
+\item $h^{\mathrm{is}} = 3.45$, $h^{\mathrm{ms}} = 9.1$\,W/(m$^2$K), $\Lambda^{\mathrm{t}} = 4.5$: CEA \texttt{cea/demand/constants.py} (\texttt{H\_IS}, \texttt{H\_MS}, \texttt{LAMBDA\_AT}, the last ``from ISO 13790 Eq.~9''), commit \texttt{6689057}; same values in ISO 13790, Sec.~7.2.2.2, as quoted by Kleiminger et al.\ (2014), Sec.~6 ($h^{\mathrm{is}} = 3.45$, $A_{\mathrm{tot}} = 4.5\,A_f$).
+\item $h^{\mathrm{ic}} = 9.1$\,W/(m$^2$K), $f^{\mathrm{sa}} = 0.1$, $f^{\mathrm{r,li}}, f^{\mathrm{r,p}}, f^{\mathrm{r,app}} = 0.7, 0.5, 0.2$, gain split \eqref{eq:Phia}--\eqref{eq:fdist}: SIA 2044 Sec.~2.1.3--2.1.4 and Eqs.~(14)--(16), as in CEA \texttt{rc\_model\_SIA.py}, commit \texttt{6689057}.
+\item Effective mass area factor $\Lambda^{\mathrm{m}}$ (2.5 or 3.2): CEA \texttt{building\_properties/building\_rc\_model.py}, \texttt{lookup\_effective\_mass\_area\_factor}, commit \texttt{6689057}, citing ISO 13790 Annex G (ISO table, as far as known: 2.5 light/medium, 3.0 heavy, 3.5 very heavy; not checked, so 3.2 is CEA's value).
+\item Controller and $q^{\mathrm{test}} = 10$\,W/m$^2$: SIA 2044 Eq.~(64) and ISO 13790 C.4, as in CEA \texttt{hourly\_procedure\_heating\_cooling\_system\_load.py} (\texttt{phi\_hc\_10 = 10.0 * Af}), commit \texttt{6689057}.
+\item Precedent for capping a 5R1C simulation at the design heat load (DIN EN 12831): Kleiminger, Santini and Mattern, \emph{Simulating the energy savings potential in domestic heating scenarios in Switzerland}, technical report, ETH Z\"urich (2014), Sec.~4.2 and Table~7.
+\end{itemize}
+}
+\end{proposed}
+
 \section{Domestic hot water}
 For each use type the hot-water schedule is normalised by its sum over one reference weekday $d^{\mathrm{ref}}$, so that a weekday draws the full daily volume and a day with no occupancy draws none:
 \begin{align}
@@ -254,7 +428,7 @@ For each building $b$ the pre-processing writes three columns of 8760 rows in UT
 \begin{equation*}
 \big(\dot Q^{\mathrm{H}}_{b,t},\ \dot Q^{\mathrm{C}}_{b,t},\ \dot Q^{\mathrm{DHW}}_{b,t}\big)_{t\in\Tset}\quad\text{[kW]}.
 \end{equation*}
-In ehubx these are exogenous demands; no equation of Sections 3--6 is part of the optimisation.
+In ehubx these are exogenous demands; no equation of Sections 3--7 is part of the optimisation.
 
 \section{Open values}
 \begin{itemize}

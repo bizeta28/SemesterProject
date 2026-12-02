@@ -3,6 +3,21 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · proposed 5R1C extension (blue)
+- **Changed:** new Section 5 in blue, "Proposed extension: 5R1C network (not
+  implemented)": new parameters (Lambda_t, Lambda_m, h_is, h_ms, h_ic, f_sa,
+  radiative shares, test power), split of H^T into windows and opaque part,
+  five conductances, gain split to air/surface/mass, Crank-Nicolson mass step,
+  SIA 2044 Eq. 64 controller, warm-up, open choices, and a source for every new
+  value. Reconstructed from the 5R1C proposal PDF of 1 Dec (its .tex was never
+  committed) and checked against CEA commit 6689057 (`constants.py`,
+  `rc_model_SIA.py`, `building_rc_model.py`,
+  `hourly_procedure_heating_cooling_system_load.py`). Figure 2 moved into it.
+  The 1R1C model (Section 4) is still the spec; no code changed.
+- **Tested:** `pdflatex` compiles, no undefined references.
+- **Open issues:** ISO 13790 and SIA 2044 not checked directly (paywalled);
+  Lambda_m = 3.2 is CEA's value (ISO Annex G likely 3.0 heavy).
+
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · equivalent circuit figure
 - **Changed:** spec 01 gets Figure 1, the equivalent circuit of the 1R1C model
   (Eq. ode): outdoor temperature as voltage source, transmission H^T and

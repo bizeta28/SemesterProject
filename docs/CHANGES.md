@@ -3,6 +3,24 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-02 · docs/formulation/02_building_electricity_demand.tex · non-IT electricity demand
+- **Changed:** new spec 02 (`.tex` + `.md` summary): hourly appliance + lighting
+  electricity per building, same CEA peak powers and UTC schedules as the internal
+  gains of spec 01, so the electricity equals the appliance and lighting gains hour by
+  hour. No daylight dependence, no fans, no pumps, lab process electricity parked
+  (Bea, 2 Dec). `src/prep.py`: `electricity_demand()` and the CESAR-P SIA 2024
+  plausibility values.
+- **Tested:** `pytest tests/ --ignore=tests/test_main.py` (47 passed; `test_main.py`
+  needs ehubx, not installed in this environment). New tests: electricity equals
+  Q_int minus people gains for S1-S3; S1 peak and base load. Spec `.tex` not compiled
+  here (no pdflatex).
+- **Results (before the CEA monthly multiplier):** S1 55, S2 64, S3 72 kWh/m²a
+  (110 / 771 / 1,973 MWh/a, peaks 46 / 188 / 738 kW). vs CESAR-P SIA 2024: office
+  lighting 38 vs 23 kWh/m²a.
+- **Open issues:** CEA monthly multiplier (0.8) is added to `cea_schedule_utc()` in the
+  spec 01 implementation; this function picks it up. Writer to `demands.csv` waits for
+  hub / carrier ids. Optional: compute Q_int as people + P_el in the heat model.
+
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · proposed 5R1C extension (blue)
 - **Changed:** new Section 5 in blue, "Proposed extension: 5R1C network (not
   implemented)": new parameters (Lambda_t, Lambda_m, h_is, h_ms, h_ic, f_sa,

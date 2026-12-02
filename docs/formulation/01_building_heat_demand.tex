@@ -4,6 +4,7 @@
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
+\usepackage[european]{circuitikz}
 \usepackage[hidelinks]{hyperref}
 
 \newcommand{\R}{\mathbb{R}}
@@ -189,6 +190,35 @@ For a mixed building, $u$ is the use type with the largest share $w_{b,u}$ (offi
 and likewise for $\chi^{\mathrm{H}}$, $\chi^{\mathrm{C}}$ and $\sigma^{\mathrm{hw}}$.
 
 \section{Space heating and cooling: hourly simulation}
+
+Figure~\ref{fig:circuit} shows the thermal network of Eq.~\eqref{eq:ode} as its electrical analogue: temperature corresponds to voltage, heat flow to current, a heat-loss coefficient to a conductance and the heat capacity to a capacitor. The reference node (ground) is $0\,^\circ$C.
+
+\begin{figure}[ht]
+\centering
+\begin{circuitikz}[scale=0.82, transform shape]
+  % outdoor air: temperature imposed by the weather (voltage source)
+  \draw (0,0) to[V, l=$T^{\mathrm{amb}}_{s(b),t}$] (0,3)
+        -- (1,3);
+  % transmission (constant) and ventilation (time-varying) in parallel
+  \draw (1,3) -- (1,4.2) to[R, l=$H^{\mathrm{T}}_b$] (4.2,4.2) -- (4.2,3);
+  \draw (1,3) -- (1,1.8) to[vR, l_=$H^{\mathrm{V}}_{b,t}$] (4.2,1.8) -- (4.2,3);
+  % single building node
+  \draw (4.2,3) -- (15.5,3);
+  \draw (5.4,3) node[circ]{} node[above=4pt]{$T^{\mathrm{in}}_{b,t}$};
+  % heat capacity of the whole building
+  \draw (6.8,3) to[C, l_=$C_b$, *-] (6.8,0);
+  % heat flows into the node (arrow up) and out of it (arrow down)
+  \draw (9.2,0) to[american current source, l_=$\dot Q^{\mathrm{int}}_{b,t}+\dot Q^{\mathrm{sol}}_{b,t}$, -*] (9.2,3);
+  \draw (12.6,0) to[american current source, l_=$\dot Q^{\mathrm{H}}_{b,t}$, -*] (12.6,3);
+  \draw (15.5,3) to[american current source, l=$\dot Q^{\mathrm{C}}_{b,t}$] (15.5,0);
+  % reference (0 degC)
+  \draw (0,0) -- (15.5,0);
+  \draw (6.8,0) node[ground]{};
+\end{circuitikz}
+\vspace{2mm}
+\caption{Equivalent circuit of the single-node (1R1C) building model, Eq.~\eqref{eq:ode}. Conductances are labelled with their heat-loss coefficients in kW/K: $H^{\mathrm{T}}_b$ (transmission, constant, Eq.~\eqref{eq:HT}) and $H^{\mathrm{V}}_{b,t}$ (infiltration and ventilation, varies with occupancy, Eq.~\eqref{eq:HV}); together $UA_{b,t}$ (Eq.~\eqref{eq:UA}). $C_b$ in kWh/K (Eq.~\eqref{eq:C}) holds the whole building mass, so air, surfaces and mass share the temperature $T^{\mathrm{in}}_{b,t}$. Internal and solar gains (Eqs.~\eqref{eq:Qint}--\eqref{eq:Qsol}) and heating enter the node; cooling leaves it. $\dot Q^{\mathrm{H}}$ and $\dot Q^{\mathrm{C}}$ are set by the controller, Eqs.~\eqref{eq:QH}--\eqref{eq:QC}, and limited by Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax}.}
+\label{fig:circuit}
+\end{figure}
 
 State and output variables, for all $b\in\Bset$, $t\in\Tset$:
 \begin{align*}

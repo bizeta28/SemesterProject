@@ -3,6 +3,15 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · equivalent circuit figure
+- **Changed:** spec 01 gets Figure 1, the equivalent circuit of the 1R1C model
+  (Eq. ode): outdoor temperature as voltage source, transmission H^T and
+  ventilation H^V_t as parallel conductances, one capacitance C_b, gains,
+  heating and cooling as current sources. Drawn with `circuitikz` (new package
+  in the preamble). No equation or code changed.
+- **Tested:** `pdflatex` compiles without errors; figure checked visually.
+- **Open issues:** if the 5R1C proposal is approved, the figure must be redrawn.
+
 ## 2026-12-01 · docs/formulation/01_building_heat_demand.tex · annual demand figure
 - **Changed:** `src/plotting.py`: `annual_demand_<S1|S2|S3>`, hourly space
   heating, space cooling and DHW over the year per building in kW (the values

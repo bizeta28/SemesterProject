@@ -21,6 +21,7 @@ MIT, copyright (c) 2013 Architecture and Building Systems, ETH Zurich. Full text
 |---|---|---|
 | `ARCHETYPES/USE/USE_TYPES.csv` | Rows OFFICE, HOSPITAL, LAB: `Occ_m2p` (m²/person), `Qs_Wp` (W/person sensible), `Ea_Wm2`, `El_Wm2` (W/m²), `Ths_set_C`, `Tcs_set_C` (°C), `Ve_lsp` (L/(s·person)), `Vww_ldp` (L/(person·d)) | a^p, q^p = Qs/Occ, q^app, q^li, θ^H,set, θ^C,set, V^e, v^DHW |
 | `ARCHETYPES/USE/SCHEDULES/SCHEDULES_LIBRARY/OFFICE.csv`, `HOSPITAL.csv`, `LAB.csv` | 72 rows (Weekday, Saturday, Sunday × 24 h, local time): `occupancy`, `appliances`, `lighting`, `hot_water` (fraction of peak), `heating`, `cooling` (SETPOINT / SETBACK / OFF) | σ^occ, σ^app, σ^li, σ^hw, χ^H, χ^C (after mapping to 2035 and shifting to UTC) |
+| `ARCHETYPES/USE/SCHEDULES/MONTHLY_MULTIPLIERS.csv` | Rows OFFICE, HOSPITAL, LAB: multiplier per month (0.8 in every month); no source given in the file | μ (spec Eqs. mu_occ, mu_el), applied by CEA in `cea/demand/occupancy.py` |
 | `ARCHETYPES/USE/SCHEDULES/SCHEDULES_LIBRARY/schedule_references.txt` | Mapping of CEA use types to SIA 2024 (2015) room types (office 3.1, lab 9.3, hospital 8.1/8.2/8.3 mix) | citation of the use parameters |
 | `ASSEMBLIES/ENVELOPE/ENVELOPE_WINDOW.csv` | `G_win` (solar transmittance) and `F_F` (frame fraction) per window type | g, F^sh = 1 − F_F |
 | `ASSEMBLIES/ENVELOPE/ENVELOPE_TIGHTNESS.csv` | `n50` (1/h) per tightness class | n^50 |
@@ -52,6 +53,7 @@ e70040a1d495da32939ed5a724ef328c7c77273b342102fb5ca0fb785d3aefa1  ARCHETYPES/USE
 420c301f18a6a9a59490d5eccbadec96bd133deeef48e5b3a2f6ba28c054e13e  ARCHETYPES/USE/SCHEDULES/SCHEDULES_LIBRARY/HOSPITAL.csv
 e565d71fb3ef64e21e25fb295a310aa4a2035a9931320073aadb65b945266a70  ARCHETYPES/USE/SCHEDULES/SCHEDULES_LIBRARY/LAB.csv
 b26971c0d01fc2813e0e4d6c33fb0e68c58e29ffb276d85c0e3d52ac3bc06a14  ARCHETYPES/USE/SCHEDULES/SCHEDULES_LIBRARY/schedule_references.txt
+05be6a3dcd3530f7e2734f0f0c5b3e2a7b7c6e42db051a32de7ea17dd2849d51  ARCHETYPES/USE/SCHEDULES/MONTHLY_MULTIPLIERS.csv
 50de8576075e7b38cf6c5c136ba366dcfbdfc36dcac6a35f6d52186e6d198eea  ASSEMBLIES/ENVELOPE/ENVELOPE_WINDOW.csv
 ff2695ab4cc4dd8b48925ce9d2bdf39caf686d37d5c418de2a32e5a70c0c992b  ASSEMBLIES/ENVELOPE/ENVELOPE_TIGHTNESS.csv
 305124be6b301618bd65b5c35fb2607c72ecc626457b5cf265d357d918991b30  ARCHETYPES/CONSTRUCTION/CONSTRUCTION_TYPES.csv

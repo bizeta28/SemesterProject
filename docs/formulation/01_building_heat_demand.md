@@ -35,6 +35,9 @@ setpoint controller limited to the design load:
   building mass; without the limit the recovery takes one hour at ~400 W/m²).
 - No movable shading: cooling is an upper bound.
 - DHW volume per day scales with that day's occupancy.
+- CEA monthly multiplier (0.8 for office, hospital, lab) scales occupancy and hot
+  water, and appliances and lighting above their night base load; ventilation and DHW
+  follow, so both are 20 % below SIA 2024 nominal.
 - No calibration: the annual space-heating demand is validated against a benchmark
   and the deviation is reported.
 

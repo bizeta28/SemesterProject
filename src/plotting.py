@@ -536,7 +536,7 @@ def plot_heat_annual(runs: dict, variant: str, out: Path) -> None:
 def _week_start(index: pd.DatetimeIndex, month: int, day: int) -> int:
     """Position of the first Monday 00:00 (local) on or after month/day."""
     t = pd.Timestamp(year=prep.MODEL_YEAR, month=month, day=day, tz=prep.LOCAL_TZ)
-    t += pd.Timedelta(days=(7 - t.dayofweek) % 7)
+    t += pd.Timedelta(days=(7 - t.day_of_week) % 7)
     return int(index.get_indexer([t])[0])
 
 

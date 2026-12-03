@@ -3,6 +3,11 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-03 · no spec (maintenance) · pandas deprecation
+- **Changed:** `DatetimeIndex.dayofweek` -> `day_of_week` in src/prep.py (CEA schedule day type)
+  and src/plotting.py (`_week_start`); removes the Pandas4Warning on every run. No behaviour change.
+- **Tested:** `pytest tests --ignore tests/test_main.py` (44 passed; test_main needs ehubx, not in the cloud env).
+
 ## 2026-12-03 · notebooks/01_gwr_reference_buildings.ipynb · GWR exploration (no spec)
 - **Added:** exploration notebook for the reference-building geometry of spec 01 (Eq. gwr):
   extract contents by class/period, S1 office distributions and medians by period, S2/S3

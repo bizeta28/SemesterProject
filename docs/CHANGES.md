@@ -3,6 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-03 · docs/formulation/01_building_heat_demand.tex · 5R1C proposal: sources corrected
+- **Changed:** proposed Section 5 (still not implemented): heating/cooling on the air
+  node is now sourced (CEA STANDARD3 -> HVAC_HEATING_AS1, radiators, convection_hs
+  1.0; RC_BuildingSimulator) and removed from the open choices; mass step uses the
+  end-of-hour theta_m as in CEA after PR #4102; RC_BuildingSimulator (commit
+  97c1cdd72) added as independent check; CEA heating limit 500/150 W/m^2 cited;
+  A_E vs conditioned floor area marked as not quantified.
+- **Tested:** `pdflatex` compiles, no undefined references. No code changed.
+- **Open issues:** keep the design-load limits with 5R1C; A_E vs A_f.
+
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · CEA monthly multiplier
 - **Changed:** spec 01 gets Eqs. mu_occ and mu_el: as in CEA `cea/demand/occupancy.py`
   (`calc_schedules`, `get_yearly_vectors`), the schedules are scaled by the monthly

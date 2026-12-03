@@ -381,15 +381,14 @@ is the unlimited power that brings the air exactly to $\theta^\star_t$ (exact, b
 \item Limit to the plant: $\dot Q^{\mathrm{H}}_t = \min\{\dot Q^{\mathrm{H,max}},\ \max(0,\Phi^{\mathrm{un}}_t)\}$, $\dot Q^{\mathrm{C}}_t = \min\{\dot Q^{\mathrm{C,max}},\ \max(0,-\Phi^{\mathrm{un}}_t)\}$, with the limits of Eqs.~\eqref{eq:QHmax}--\eqref{eq:QCmax}, unchanged.
 \item Update the state with the power actually delivered: $\theta^{\mathrm{m}}_t$ from \eqref{eq:thetam} with $\Phi = \dot Q^{\mathrm{H}}_t - \dot Q^{\mathrm{C}}_t$, and report $\theta^{\mathrm{a}}_t$, $\theta^{\mathrm{c}}_t$ for the same $\Phi$.
 \end{enumerate}
-$UA_{b,t}$ in the design loads is slightly larger than the steady-state loss of the network (which adds the surface resistance $1/H^{\mathrm{ac}}$ in front of $H^{\mathrm{T}}$), so the limits are on the safe side. With the air node free of mass the limits are expected to bind in few hours; the code reports the hours at the limit and the hours with $\theta^{\mathrm{a}}$ more than 0.5\,K outside $[\theta^{\mathrm{H}},\theta^{\mathrm{C}}]$.
+$UA_{b,t}$ in the design loads is slightly larger than the steady-state loss of the network (which adds the surface resistance $1/H^{\mathrm{ac}}$ in front of $H^{\mathrm{T}}$), so the limits are on the safe side. Heating and cooling enter the air node only: CEA gives the 1971--1980 construction type (\texttt{STANDARD3}) the emission system \texttt{HVAC\_HEATING\_AS1}, radiators 90/70\,$^\circ$C with convective share \texttt{convection\_hs} $=1.0$ (SIA 2044 Sec.~3.1.8.1, \texttt{lookup\_f\_hc\_cv\_heating}); RC\_BuildingSimulator also feeds radiators and air conditioning to the air node. With the air node free of mass the limits are expected to bind in few hours; the code reports the hours at the limit and the hours with $\theta^{\mathrm{a}}$ more than 0.5\,K outside $[\theta^{\mathrm{H}},\theta^{\mathrm{C}}]$.
 
 \paragraph{Initial condition (warm-up).} Run the year once with $\theta^{\mathrm{m}}_{b,0} = \theta^{\mathrm{H}}_{b,1}$, then run it again starting from $\theta^{\mathrm{m}}_{b,0} = \theta^{\mathrm{m}}_{b,8760}$ (end of the first pass), and keep only the second pass.
 
 \subsection*{Open choices}
 \begin{itemize}
 \item Keep the design-load limits with 5R1C (recommended), or drop them (CEA: 500\,W/m$^2$, effectively none).
-\item Heating and cooling delivered 100\,\% to the air node (convective, ISO~13790 default). CEA splits them by emission system (radiators, floor heating); this is our assumption.
-\item ISO 13790 and SIA 2044 relate $\Lambda^{\mathrm{t}}$, $\Lambda^{\mathrm{m}}$ and the gains to the conditioned floor area; we use $A^{\mathrm{E}}$ throughout.
+\item ISO 13790 and SIA 2044 relate $\Lambda^{\mathrm{t}}$, $\Lambda^{\mathrm{m}}$ and the gains to the conditioned floor area; we use $A^{\mathrm{E}}$ throughout. The size of the difference is not quantified.
 \item Our heavy $c_m = 0.5$\,MJ/(m$^2$K) is about twice the ISO 13790 ``heavy'' class (0.26\,MJ/(m$^2$K), value not checked in the standard); sensitivity with $0.26$.
 \end{itemize}
 
@@ -401,6 +400,9 @@ $UA_{b,t}$ in the design loads is slightly larger than the steady-state loss of 
 \item $h^{\mathrm{ic}} = 9.1$\,W/(m$^2$K), $f^{\mathrm{sa}} = 0.1$, $f^{\mathrm{r,li}}, f^{\mathrm{r,p}}, f^{\mathrm{r,app}} = 0.7, 0.5, 0.2$, gain split \eqref{eq:Phia}--\eqref{eq:fdist}: SIA 2044 Sec.~2.1.3--2.1.4 and Eqs.~(14)--(16), as in CEA \texttt{rc\_model\_SIA.py}, commit \texttt{6689057}.
 \item Effective mass area factor $\Lambda^{\mathrm{m}}$ (2.5 or 3.2): CEA \texttt{building\_properties/building\_rc\_model.py}, \texttt{lookup\_effective\_mass\_area\_factor}, commit \texttt{6689057}, citing ISO 13790 Annex G (ISO table, as far as known: 2.5 light/medium, 3.0 heavy, 3.5 very heavy; not checked, so 3.2 is CEA's value).
 \item Controller and $q^{\mathrm{test}} = 10$\,W/m$^2$: SIA 2044 Eq.~(64) and ISO 13790 C.4, as in CEA \texttt{hourly\_procedure\_heating\_cooling\_system\_load.py} (\texttt{phi\_hc\_10 = 10.0 * Af}), commit \texttt{6689057}.
+\item Previous mass temperature in \eqref{eq:thetam} = end-of-hour value $\theta^{\mathrm{m}}_{t-1}$, as in CEA after pull request \#4102 (commit \texttt{857499375}, later than \texttt{6689057}, which used the hourly mean $\bar\theta^{\mathrm{m}}_{t-1}$).
+\item Independent check of the network, the Crank--Nicolson step and the controller: RC\_BuildingSimulator (ETH Z\"urich, Architecture and Building Systems), \texttt{rc\_simulator/building\_physics.py} and \texttt{emission\_system.py}, commit \texttt{97c1cdd72}, which states it follows ISO 13790 Annex C. It splits the gains with the simpler ISO rule (half of the internal gains convective, solar fully radiative) instead of the SIA 2044 shares used here, and has no heating limit by default.
+\item Heating limit in CEA: \texttt{Qhsmax\_Wm2} $=500$\,W/m$^2$ for radiators, $150$\,W/m$^2$ for floor heating (\texttt{ASSEMBLIES/HVAC/HVAC\_HEATING.csv}), applied as \texttt{phi\_h\_max} in \texttt{hourly\_procedure\_heating\_cooling\_system\_load.py}, commit \texttt{6689057}.
 \item Precedent for capping a 5R1C simulation at the design heat load (DIN EN 12831): Kleiminger, Santini and Mattern, \emph{Simulating the energy savings potential in domestic heating scenarios in Switzerland}, technical report, ETH Z\"urich (2014), Sec.~4.2 and Table~7.
 \end{itemize}
 }

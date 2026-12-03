@@ -3,6 +3,17 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-03 · notebooks/01_gwr_reference_buildings.ipynb · GWR exploration (no spec)
+- **Added:** exploration notebook for the reference-building geometry of spec 01 (Eq. gwr):
+  extract contents by class/period, S1 office distributions and medians by period, S2/S3
+  named buildings within their class, check of A_E = 0.85 GAREA GASTW against GEBF, heating
+  systems (GWAERZH1/GENH1) if the full canton files are on disk. Committed without outputs.
+  Nothing in src/ or the results depends on it.
+- **Tested:** executed end to end with `jupyter nbconvert --execute` (heating section skipped:
+  canton files are local only).
+- **Open issues:** GEBF/(GAREA GASTW) median 0.68-0.73 by class vs 0.85 in the spec; GEBF quality
+  unknown (11-25 % of values exactly 1.0).
+
 ## 2026-12-03 · docs/formulation/01_building_heat_demand.tex · 5R1C proposal: sources corrected
 - **Changed:** proposed Section 5 (still not implemented): heating/cooling on the air
   node is now sourced (CEA STANDARD3 -> HVAC_HEATING_AS1, radiators, convection_hs

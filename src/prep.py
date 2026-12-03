@@ -672,6 +672,52 @@ def simulate_heat_demand(
     return profiles, summary
 
 
+# Non-IT electricity (spec 02) -------------------------------------------------
+def electricity_demand(scenario: str, period: str = BASE_PERIOD) -> tuple[pd.DataFrame, dict]:
+    """Hourly non-IT electricity demand of one building [kW] (spec 02).
+
+    Appliances and lighting only, with the same CEA peak powers and UTC
+    schedules as the internal gains of spec 01 (Eq. Qint). No weather input, so
+    the result is the same at all three sites. Not included (decided 2 Dec 2026):
+    daylight dependence of lighting, ventilation fans (window ventilation in the
+    base case), auxiliary pumps, lab process electricity (CEA Epro, parked).
+
+    Returns (profiles, summary). ``profiles`` has index t = 1..8760 (UTC) and
+    columns P_app_kW, P_li_kW, P_el_kW. ``summary`` holds annual totals and
+    the specific values e_app, e_li [kWh/(m^2 a)] of Eq. annual.
+    """
+    p = building_parameters(scenario, period)
+    shares, use, A_E = p["use_shares"], p["use"], p["A_E_m2"]
+    sched = {u: cea_schedule_utc(u) for u in shares}
+
+    # Eqs. Papp, Pli, Pel [kW]
+    P_app = 1e-3 * A_E * sum(
+        w * use[u]["q_app"] * sched[u]["app"].to_numpy() for u, w in shares.items()
+    )
+    P_li = 1e-3 * A_E * sum(
+        w * use[u]["q_li"] * sched[u]["li"].to_numpy() for u, w in shares.items()
+    )
+    P_el = P_app + P_li
+
+    profiles = pd.DataFrame(
+        {"P_app_kW": P_app, "P_li_kW": P_li, "P_el_kW": P_el},
+        index=pd.RangeIndex(1, N_HOURS + 1, name="t"),
+    )
+    summary = {
+        "scenario": scenario,
+        "A_E_m2": A_E,
+        "use_shares": shares,
+        # Eq. annual
+        "e_app_kWh_m2a": P_app.sum() * DT_H / A_E,
+        "e_li_kWh_m2a": P_li.sum() * DT_H / A_E,
+        "e_el_kWh_m2a": P_el.sum() * DT_H / A_E,
+        "E_el_MWh_a": P_el.sum() * DT_H / 1e3,
+        "P_el_peak_kW": P_el.max(),
+        "P_el_min_kW": P_el.min(),
+    }
+    return profiles, summary
+
+
 # --------------------------------------------------------------------------- #
 # ehubx writers                                                                #
 # --------------------------------------------------------------------------- #

@@ -30,6 +30,21 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Layout:** file paths in `\path{}` and DOIs in `\nolinkurl{}` so they break at `/`,
   `_`, `-`, `.`; Sources section `\sloppy`. No overfull lines left (two `pdflatex` runs).
 - **Open issues:** keep the design-load limits with 5R1C; A_E vs A_f.
+## 2026-12-02 · docs/formulation/02_building_electricity_demand.tex · non-IT electricity demand
+- **Changed:** new spec 02 (`.tex` + `.md` summary): hourly appliance + lighting
+  electricity per building, same CEA peak powers and UTC schedules as the internal
+  gains of spec 01, so the electricity equals the appliance and lighting gains hour by
+  hour. No daylight dependence, no fans, no pumps, lab process electricity parked
+  (Bea, 2 Dec). `src/prep.py`: `electricity_demand()`. No benchmark comparison in code
+  (Bea, 3 Dec).
+- **Tested:** `pytest tests/ --ignore=tests/test_main.py` (48 passed after merging main; `test_main.py`
+  needs ehubx, not installed in this environment). New tests: electricity equals
+  Q_int minus people gains for S1-S3; S1 peak and base load. Spec `.tex` not compiled
+  here (no pdflatex).
+- **Results (with the CEA monthly multiplier, spec 01):** S1 48, S2 57, S3 64 kWh/m²a
+  (96 / 688 / 1,760 MWh/a, peaks 37 / 158 / 611 kW). Same at all sites.
+- **Open issues:** writer to `demands.csv` waits for
+  hub / carrier ids. Optional: compute Q_int as people + P_el in the heat model.
 
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · CEA monthly multiplier
 - **Changed:** spec 01 gets Eqs. mu_occ and mu_el: as in CEA `cea/demand/occupancy.py`

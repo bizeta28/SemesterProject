@@ -3,6 +3,33 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-03 · no spec (maintenance) · pandas deprecation
+- **Changed:** `DatetimeIndex.dayofweek` -> `day_of_week` in src/prep.py (CEA schedule day type)
+  and src/plotting.py (`_week_start`); removes the Pandas4Warning on every run. No behaviour change.
+- **Tested:** `pytest tests --ignore tests/test_main.py` (44 passed; test_main needs ehubx, not in the cloud env).
+
+## 2026-12-03 · notebooks/01_gwr_reference_buildings.ipynb · GWR exploration (no spec)
+- **Added:** exploration notebook for the reference-building geometry of spec 01 (Eq. gwr):
+  extract contents by class/period, S1 office distributions and medians by period, S2/S3
+  named buildings within their class, check of A_E = 0.85 GAREA GASTW against GEBF, heating
+  systems (GWAERZH1/GENH1) if the full canton files are on disk. Committed without outputs.
+  Nothing in src/ or the results depends on it.
+- **Tested:** executed end to end with `jupyter nbconvert --execute` (heating section skipped:
+  canton files are local only).
+- **Open issues:** GEBF/(GAREA GASTW) median 0.68-0.73 by class vs 0.85 in the spec; GEBF quality
+  unknown (11-25 % of values exactly 1.0).
+
+## 2026-12-03 · docs/formulation/01_building_heat_demand.tex · 5R1C proposal: sources corrected
+- **Changed:** proposed Section 5 (still not implemented): heating/cooling on the air
+  node is now sourced (CEA STANDARD3 -> HVAC_HEATING_AS1, radiators, convection_hs
+  1.0; RC_BuildingSimulator) and removed from the open choices; mass step uses the
+  end-of-hour theta_m as in CEA after PR #4102; RC_BuildingSimulator (commit
+  97c1cdd72) added as independent check; CEA heating limit 500/150 W/m^2 cited;
+  A_E vs conditioned floor area marked as not quantified.
+- **Tested:** `pdflatex` compiles, no undefined references. No code changed.
+- **Layout:** file paths in `\path{}` and DOIs in `\nolinkurl{}` so they break at `/`,
+  `_`, `-`, `.`; Sources section `\sloppy`. No overfull lines left (two `pdflatex` runs).
+- **Open issues:** keep the design-load limits with 5R1C; A_E vs A_f.
 ## 2026-12-02 · docs/formulation/02_building_electricity_demand.tex · non-IT electricity demand
 - **Changed:** new spec 02 (`.tex` + `.md` summary): hourly appliance + lighting
   electricity per building, same CEA peak powers and UTC schedules as the internal

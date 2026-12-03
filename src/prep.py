@@ -443,7 +443,7 @@ def cea_schedule_utc(use: str) -> pd.DataFrame:
 
     local = model_time_index().tz_convert(LOCAL_TZ)
     day_type = np.select(
-        [local.dayofweek == 5, local.dayofweek == 6], ["Saturday", "Sunday"], "Weekday"
+        [local.day_of_week == 5, local.day_of_week == 6], ["Saturday", "Sunday"], "Weekday"
     )
     keys = [f"{d}_{h:02d}" for d, h in zip(day_type, local.hour)]
     s = raw.loc[keys]

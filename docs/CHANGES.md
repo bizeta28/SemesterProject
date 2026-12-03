@@ -11,6 +11,8 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   97c1cdd72) added as independent check; CEA heating limit 500/150 W/m^2 cited;
   A_E vs conditioned floor area marked as not quantified.
 - **Tested:** `pdflatex` compiles, no undefined references. No code changed.
+- **Layout:** file paths in `\path{}` and DOIs in `\nolinkurl{}` so they break at `/`,
+  `_`, `-`, `.`; Sources section `\sloppy`. No overfull lines left (two `pdflatex` runs).
 - **Open issues:** keep the design-load limits with 5R1C; A_E vs A_f.
 
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · CEA monthly multiplier

@@ -10,17 +10,33 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   hour. No daylight dependence, no fans, no pumps, lab process electricity parked
   (Bea, 2 Dec). `src/prep.py`: `electricity_demand()`. No benchmark comparison in code
   (Bea, 3 Dec).
-- **Tested:** `pytest tests/ --ignore=tests/test_main.py` (47 passed; `test_main.py`
+- **Tested:** `pytest tests/ --ignore=tests/test_main.py` (48 passed after merging main; `test_main.py`
   needs ehubx, not installed in this environment). New tests: electricity equals
   Q_int minus people gains for S1-S3; S1 peak and base load. Spec `.tex` not compiled
   here (no pdflatex).
-- **Results (before the CEA monthly multiplier):** S1 55, S2 64, S3 72 kWh/m²a
-  (110 / 771 / 1,973 MWh/a, peaks 46 / 188 / 738 kW). vs CESAR-P SIA 2024: office
-  lighting 38 vs 23 kWh/m²a.
-- **Open issues:** CEA monthly multiplier (0.8) is added to `cea_schedule_utc()` in the
-  spec 01 implementation; this function picks it up. Writer to `demands.csv` waits for
+- **Results (with the CEA monthly multiplier, spec 01):** S1 48, S2 57, S3 64 kWh/m²a
+  (96 / 688 / 1,760 MWh/a, peaks 37 / 158 / 611 kW). Same at all sites.
+- **Open issues:** writer to `demands.csv` waits for
   hub / carrier ids. Optional: compute Q_int as people + P_el in the heat model.
 
+## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · CEA monthly multiplier
+- **Changed:** spec 01 gets Eqs. mu_occ and mu_el: as in CEA `cea/demand/occupancy.py`
+  (`calc_schedules`, `get_yearly_vectors`), the schedules are scaled by the monthly
+  multiplier of the local month (0.8 every month for office, hospital and lab):
+  occupancy and hot water whole, appliances and lighting only above their base load
+  (minimum of the 72-hour profile); heating/cooling modes not scaled. Ventilation and
+  DHW follow occupancy and hot water, so both are 20 % below SIA 2024 nominal.
+  Implemented once in `prep.cea_schedule_utc()` (new `prep.cea_monthly_multiplier()`),
+  so electricity (spec 02, in preparation) reads the same profiles. New raw file
+  `data/raw/cea/ARCHETYPES/USE/SCHEDULES/MONTHLY_MULTIPLIERS.csv` (CEA commit
+  6689057, unmodified, SHA-256 in the README).
+- **Tested:** `pytest tests --ignore=tests/test_main.py` (44 passed; schedule and
+  DHW tests updated for the factor 0.8, new test of the multiplier); `python
+  src/prep.py`. Zurich heat / cool / DHW [kWh/(m² a)]: S1 39.2/25.7/3.2 ->
+  40.5/23.3/2.6; S2 68.7/14.6/58.9 -> 61.7/13.1/47.1; S3 42.5/13.0/3.2 ->
+  37.9/11.9/2.5.
+- **Open issues:** source of the value 0.8 not checked. The 5R1C proposal for
+  spec 01 is separate and not part of this change.
 ## 2026-12-02 · docs/formulation/01_building_heat_demand.tex · proposed 5R1C extension (blue)
 - **Changed:** new Section 5 in blue, "Proposed extension: 5R1C network (not
   implemented)": new parameters (Lambda_t, Lambda_m, h_is, h_ms, h_ic, f_sa,

@@ -406,6 +406,18 @@ def cesarp_setback(use: str) -> float:
     return depth_h
 
 
+def cea_monthly_multiplier(use: str) -> np.ndarray:
+    """mu_{u,mo}: CEA monthly multiplier of one use type, Jan..Dec [-].
+
+    0.8 in every month for office, hospital and lab (CEA gives no source).
+    """
+    row = pd.read_csv(
+        RAW_CEA / "ARCHETYPES" / "USE" / "SCHEDULES" / "MONTHLY_MULTIPLIERS.csv"
+    ).set_index("use_type").loc[CEA_USE[use]]
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return row[months].to_numpy(float)
+
+
 def cea_schedule_utc(use: str) -> pd.DataFrame:
     """CEA schedules of one use type on the model time axis t = 1..8760 (UTC).
 
@@ -413,6 +425,11 @@ def cea_schedule_utc(use: str) -> pd.DataFrame:
     For each UTC hour t we take the local clock hour (CET/CEST) and its day
     type, which is spec Eq. utc: sigma_t = sigma^loc_{t + delta_t}. No public
     holidays (CEA has none).
+
+    The CEA monthly multiplier mu (spec Eqs. mu_occ, mu_el) is applied as in
+    CEA's occupancy.py: occ and hw scaled whole, app and li only above their
+    base load (minimum of the 72-hour profile). chi_H, chi_C are not scaled.
+    Month = local calendar month.
 
     Returns columns occ, app, li, hw (fraction of peak) and chi_H, chi_C
     (1 if SETPOINT, 0 if SETBACK or OFF; OFF is treated as setback).
@@ -430,12 +447,15 @@ def cea_schedule_utc(use: str) -> pd.DataFrame:
     )
     keys = [f"{d}_{h:02d}" for d, h in zip(day_type, local.hour)]
     s = raw.loc[keys]
+    mu = cea_monthly_multiplier(use)[local.month - 1]  # [-] per hour
+    base_app = float(raw["appliances"].min())  # night base load, not scaled
+    base_li = float(raw["lighting"].min())
     return pd.DataFrame(
         {
-            "occ": s["occupancy"].to_numpy(float),
-            "app": s["appliances"].to_numpy(float),
-            "li": s["lighting"].to_numpy(float),
-            "hw": s["hot_water"].to_numpy(float),
+            "occ": mu * s["occupancy"].to_numpy(float),  # Eq. mu_occ
+            "app": base_app + mu * (s["appliances"].to_numpy(float) - base_app),  # Eq. mu_el
+            "li": base_li + mu * (s["lighting"].to_numpy(float) - base_li),  # Eq. mu_el
+            "hw": mu * s["hot_water"].to_numpy(float),  # Eq. mu_occ
             "chi_H": (s["heating"] == "SETPOINT").to_numpy(float),
             "chi_C": (s["cooling"] == "SETPOINT").to_numpy(float),
         },

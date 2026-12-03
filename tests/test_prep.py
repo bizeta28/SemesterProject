@@ -140,13 +140,13 @@ def test_cea_envelope_matches_window_to_pongelli_U():
 def test_cea_schedule_utc_shift():
     s = prep.cea_schedule_utc("office")
     t = prep.model_time_index()
-    # Mon 1 Jan 2035, 07:00 CET = 06:00 UTC: first occupied hour (0.2)
+    # Mon 1 Jan 2035, 07:00 CET = 06:00 UTC: first occupied hour (0.2 x monthly multiplier 0.8)
     i = t.get_loc(pd.Timestamp("2035-01-01 06:00", tz="UTC"))
-    assert s["occ"].iloc[i - 1] == 0.0 and s["occ"].iloc[i] == 0.2
+    assert s["occ"].iloc[i - 1] == 0.0 and s["occ"].iloc[i] == pytest.approx(0.2 * 0.8)
     assert s["chi_H"].iloc[i] == 1.0
     # Mon 2 Jul 2035, 07:00 CEST = 05:00 UTC
     j = t.get_loc(pd.Timestamp("2035-07-02 05:00", tz="UTC"))
-    assert s["occ"].iloc[j] == 0.2 and s["occ"].iloc[j - 1] == 0.0
+    assert s["occ"].iloc[j] == pytest.approx(0.2 * 0.8) and s["occ"].iloc[j - 1] == 0.0
     # Sat 6 Jan 2035: office unoccupied, heating OFF -> setback (chi = 0)
     k = t.get_loc(pd.Timestamp("2035-01-06 10:00", tz="UTC"))
     assert s["occ"].iloc[k] == 0.0 and s["chi_H"].iloc[k] == 0.0
@@ -179,7 +179,8 @@ def test_dhw_annual_volume(s1_zurich):
     persons = s["A_E_m2"] / use["a_p"]
     # 2035 has 261 weekdays. The hours cut off by the UTC shift (local 00:00 on
     # 1 Jan 2035 and 1 Jan 2036) have no hot-water draw in the office schedule.
-    expected = prep.RHO_C_WATER * use["v_dhw"] * persons * 50.0 * 261  # Eqs. VDHW, QDHW
+    # x 0.8: CEA monthly multiplier (Eq. mu_occ)
+    expected = prep.RHO_C_WATER * use["v_dhw"] * persons * 50.0 * 261 * 0.8  # Eqs. VDHW, QDHW
     assert prof["Q_DHW_kW"].sum() == pytest.approx(expected, rel=1e-9)
 
 
@@ -208,3 +209,11 @@ def test_electricity_office_peak_and_base():
     assert el["P_el_kW"].max() == pytest.approx(peak, rel=1e-12)
     # night and weekend base load of the CEA office schedule: 0.1 (not scaled by the multiplier)
     assert el["P_el_kW"].min() == pytest.approx(1e-3 * A_E * (use["q_app"] + use["q_li"]) * 0.1, rel=1e-12)
+def test_monthly_multiplier_as_cea():
+    """Spec Eqs. mu_occ, mu_el: occ and hw scaled whole, app/li above base load."""
+    mu = prep.cea_monthly_multiplier("office")
+    assert mu.shape == (12,) and np.allclose(mu, 0.8)
+    s = prep.cea_schedule_utc("office")
+    assert s["occ"].max() == pytest.approx(0.8 * 1.0)  # CEA office occupancy peak = 1
+    assert s["app"].min() == pytest.approx(0.1)  # night base load unchanged
+    assert s[["chi_H", "chi_C"]].isin([0.0, 1.0]).all().all()  # modes not scaled

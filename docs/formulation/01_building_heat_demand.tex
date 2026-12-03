@@ -102,6 +102,7 @@ V^{\mathrm{e}}_u & Outdoor air flow per person & L/(s$\cdot$person)\\
 \eta^{\mathrm{HR}}_u & Ventilation heat recovery efficiency: 0 for all use types (base); sensitivity hospital 0.73, lab 0.68 (retrofitted ventilation unit) & --\\
 v^{\mathrm{DHW}}_u & DHW volume per person and occupied day & L/(person$\cdot$d)\\
 \sigma^{\mathrm{hw}}_{u,t} & Hourly hot-water schedule (fraction of peak), in UTC & --\\
+\mu_{u,\mathrm{mo}} & Monthly multiplier of use type $u$ in month mo (CEA \texttt{MONTHLY\_MULTIPLIERS.csv}: $0.8$ in every month for office, hospital and lab) & --\\
 \bottomrule
 \end{longtable}
 
@@ -190,6 +191,14 @@ For a mixed building, $u$ is the use type with the largest share $w_{b,u}$ (offi
 \sigma_{u,t} = \sigma^{\mathrm{loc}}_{u,\,t+\delta_t}\qquad \forall t\in\Tset, \label{eq:utc}
 \end{equation}
 and likewise for $\chi^{\mathrm{H}}$, $\chi^{\mathrm{C}}$ and $\sigma^{\mathrm{hw}}$.
+
+\paragraph{Monthly multiplier.} As in CEA, the schedules are scaled by the monthly multiplier of the local calendar month $\mathrm{mo}(t)$ of hour $t$. Occupancy and hot water are scaled as a whole; appliances and lighting only above their base load, the smallest value of the weekday, Saturday and Sunday profiles, $\sigma^{x,\mathrm{base}}_u = \min \sigma^{x,\mathrm{loc}}_{u}$:
+\begin{align}
+\sigma^{\mathrm{occ}}_{u,t} &\leftarrow \mu_{u,\mathrm{mo}(t)}\, \sigma^{\mathrm{occ}}_{u,t}, \qquad
+\sigma^{\mathrm{hw}}_{u,t} \leftarrow \mu_{u,\mathrm{mo}(t)}\, \sigma^{\mathrm{hw}}_{u,t} \label{eq:mu_occ}\\
+\sigma^{x}_{u,t} &\leftarrow \sigma^{x,\mathrm{base}}_u + \mu_{u,\mathrm{mo}(t)} \big(\sigma^{x}_{u,t} - \sigma^{x,\mathrm{base}}_u\big), \qquad x\in\{\mathrm{app},\mathrm{li}\} \label{eq:mu_el}
+\end{align}
+Because ventilation \eqref{eq:HV} and DHW \eqref{eq:VDHW} follow $\sigma^{\mathrm{occ}}$ and $\sigma^{\mathrm{hw}}$, they are scaled too: with $\mu = 0.8$, the occupied-hours airflow, the people gains and the DHW volume are 20\,\% below the SIA 2024 nominal values. $S^{\mathrm{hw}}_u$ in \eqref{eq:Shw} is computed from the unscaled weekday profile, so the daily DHW volume is $\mu\, v^{\mathrm{DHW}}_u$ per person. The setpoint modes $\chi^{\mathrm{H}}$, $\chi^{\mathrm{C}}$ are not scaled (as in CEA). The same scaled profiles are used for the electricity demand.
 
 \section{Space heating and cooling: hourly simulation}
 
@@ -443,6 +452,7 @@ In ehubx these are exogenous demands; no equation of Sections 3--7 is part of th
 \item Footprint, storeys, storey height: Federal Statistical Office (BFS), Federal Register of Buildings and Dwellings (GWR), public data (level A), free use with attribution, downloaded 1 Dec 2026.
 \item Setback depth $\Delta\theta^{\mathrm{sb}}_u$: CESAR-P (Empa, \texttt{hues-platform/cesar-p-core}, commit \texttt{24a7b90}, AGPL-3.0), \texttt{SIA2024\_OFFICE\_nominal.csvy} and \texttt{SIA2024\_HOSPITAL\_nominal.csvy}, derived from SIA 2024 (2016).
 \item Ground reduction factor $b^{\mathrm{f}} = 0.7$: CEA, \texttt{cea/demand/constants.py} (\texttt{B\_F}), commit \texttt{6689057}, stated there as ``according to values of SIA 380/1'' (edition and table not given; SIA 380/1 not checked, paywalled).
+\item Monthly multiplier \eqref{eq:mu_occ}--\eqref{eq:mu_el}: CEA \texttt{ARCHETYPES/USE/SCHEDULES/MONTHLY\_MULTIPLIERS.csv} and \texttt{cea/demand/occupancy.py} (\texttt{calc\_schedules}, \texttt{get\_yearly\_vectors}: occupancy and water scaled whole, appliances and lighting above \texttt{np.min} of the profile), commit \texttt{6689057}. Where the value 0.8 comes from is not checked here.
 \item Weather: MeteoSwiss, \emph{Klimaszenarien Innenraumklima (SIA 2028)}, 2035 RCP8.5 DRY, CC BY 4.0.
 \end{itemize}
 

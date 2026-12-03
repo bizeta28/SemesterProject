@@ -267,7 +267,9 @@ and keep only the second pass.
 
 
 \begin{proposed}
-\section{Proposed extension: 5R1C network (not implemented)}\label{sec:5r1c}
+\section{Proposed extension: 5R1C network (implemented behind a switch, not the base case)}\label{sec:5r1c}
+
+\paragraph{Status.} Implemented in \path{src/prep.py} as \texttt{simulate\_heat\_demand(..., model=\"5R1C\")}, selected by \texttt{HEAT\_MODEL}; the default stays \texttt{\"1R1C\"} (Section~4) until this section is approved. The open choices below are run with the recommended options: design-load limits kept, $A^{\mathrm{E}}$ throughout.
 
 \paragraph{Why.} In the single node of Section~4 the heating reheats the whole building mass before the air reaches the setpoint after a setback; without the power limit this gives about 830\,kW in S1 after each setback, and with it 66\,\% of the S1 heating sits at the limit. The 5R1C network of ISO~13790 (Annex~C), as written in SIA Merkblatt 2044 and implemented in CEA, separates air, internal surfaces and mass (Figure~\ref{fig:circuit5}). The capacitance sits on the mass node; heating and cooling act on the air node, which has no capacitance, and the setpoints apply to the air temperature. Sections 2 and 3 (except the items below) and the sections on DHW, validation and output are unchanged. If approved, this section replaces Eqs.~\eqref{eq:Tfree}--\eqref{eq:Tnext}, \eqref{eq:ode} and \eqref{eq:warmup}.
 

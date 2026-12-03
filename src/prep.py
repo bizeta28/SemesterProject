@@ -202,6 +202,22 @@ ERA_FACTOR = 0.85  # A_E = 0.85 * A_fp * n_fl [-] (Schneeberger et al. 2024, Sec
 FACADE_SHARE = 0.25  # phi_k for N, E, S, W [-]: square footprint
 TAU_MIN_H = 10.0  # stability check of the explicit Euler step: tau_b > 10 * dt
 
+# Building model switch (spec 01). "1R1C" = Section 4 (the approved spec, default);
+# "5R1C" = Section 5, the proposed ISO 13790 / SIA 2044 network (not yet approved).
+HEAT_MODEL = "1R1C"
+
+# 5R1C constants (spec 01, Section 5, "New parameters"); values from ISO 13790 Annex C /
+# SIA 2044 as implemented in CEA (commit 6689057), cea/demand/constants.py and rc_model_SIA.py.
+LAMBDA_T = 4.5  # A_t / A_E [-], internal surface area per m^2 floor
+LAMBDA_M_LIGHT_MAX_J_M2K = 165e3  # c_m up to this value -> light, Lambda_m 2.5; above -> 3.2
+LAMBDA_M = {"light": 2.5, "heavy": 3.2}  # A_m / A_E [-] (CEA lookup_effective_mass_area_factor)
+H_IS_W_M2K = 3.45  # air node - surface node [W/(m^2 K)]
+H_MS_W_M2K = 9.1  # mass node - surface node [W/(m^2 K)]
+H_IC_W_M2K = 9.1  # total internal heat transfer coefficient [W/(m^2 K)]
+F_SA = 0.1  # share of the solar gains that goes to the air node [-]
+F_RAD = {"p": 0.5, "app": 0.2, "li": 0.7}  # radiative share of people, appliances, lighting [-]
+Q_TEST_W_M2 = 10.0  # test power of the controller per m^2 A_E [W/m^2] (SIA 2044 Eq. 64)
+
 # Specific heat capacity per m^2 of A_E [J/(m^2 K)] (Zapparoli et al. 2025, Eq. 4).
 C_MASS_J_M2K = {"light": 0.1e6, "medium": 0.3e6, "heavy": 0.5e6}
 
@@ -533,6 +549,61 @@ def building_parameters(scenario: str, period: str = BASE_PERIOD) -> dict:
     }
 
 
+def rc5_parameters(p: dict) -> dict:
+    """Areas, conductances [kW/K] and gain distribution factors of the 5R1C
+    network (spec 01, Section 5, Eqs. Hwop, At, Hac, Hmc, Hem, fdist).
+
+    ``p`` is the output of building_parameters(). H_ea = H_V varies by hour
+    and is computed in the simulation (Eq. Hea).
+    """
+    A_E, A_wd = p["A_E_m2"], p["A_wd_m2"]
+    H_w = 1e-3 * p["U_win"] * A_wd  # Eq. Hwop: windows, no thermal mass
+    H_op = p["H_T_kW_K"] - H_w  # Eq. Hwop: walls, roof, floor (opaque)
+    c_m = C_MASS_J_M2K[p["mass_class"]]
+    lam_m = LAMBDA_M["light"] if c_m <= LAMBDA_M_LIGHT_MAX_J_M2K else LAMBDA_M["heavy"]
+    A_t = LAMBDA_T * A_E  # Eq. At
+    A_m = lam_m * A_E  # Eq. At
+    H_ac = 1e-3 * H_IS_W_M2K * A_t  # Eq. Hac
+    H_mc = 1e-3 * H_MS_W_M2K * A_m  # Eq. Hmc
+    if not H_op < H_mc:
+        raise ValueError(f"{p['scenario']}: H_op {H_op:.2f} >= H_mc {H_mc:.2f} kW/K, H_em undefined")
+    H_em = 1.0 / (1.0 / H_op - 1.0 / H_mc)  # Eq. Hem: H_em in series with H_mc = H_op
+
+    # Eq. fdist: distribution factors; the H_w terms are the part lost through the windows
+    A_w_eq = 1e3 * H_w / H_IC_W_M2K  # [m^2]
+    f = {
+        "f_ic": (A_t - A_m - A_w_eq) / A_t,
+        "f_im": A_m / A_t,
+        "f_sc": (A_t - A_m - A_wd - A_w_eq) / (A_t - A_wd),
+        "f_sm": A_m / (A_t - A_wd),
+    }
+    if not all(0.0 <= v <= 1.0 for v in f.values()):
+        raise ValueError(f"{p['scenario']}: gain distribution factor outside [0, 1]: {f}")
+    return {"H_w_kW_K": H_w, "H_op_kW_K": H_op, "Lambda_m": lam_m, "A_t_m2": A_t,
+            "A_m_m2": A_m, "H_ac_kW_K": H_ac, "H_mc_kW_K": H_mc, "H_em_kW_K": H_em, **f}
+
+
+def rc5_hour(theta_m_prev: float, Phi: float, T_e: float, H_ea: float, Phi_a: float,
+             Phi_c: float, Phi_m: float, r: dict, C: float) -> tuple[float, float, float]:
+    """One hour of the 5R1C network (spec 01, Eqs. H123 to thetaa).
+
+    Phi [kW] is the net heating power on the air node (> 0 heating, < 0 cooling).
+    Returns (theta_m at the end of the hour, theta_c and theta_a as hourly means) [degC].
+    """
+    H_ac, H_w, H_mc, H_em = r["H_ac_kW_K"], r["H_w_kW_K"], r["H_mc_kW_K"], r["H_em_kW_K"]
+    H_1 = 1.0 / (1.0 / H_ea + 1.0 / H_ac)  # Eq. H123
+    H_2 = H_1 + H_w
+    H_3 = 1.0 / (1.0 / H_2 + 1.0 / H_mc)
+    air = H_1 * ((Phi_a + Phi) / H_ea + T_e)  # recurring term of Eqs. Phimtot, thetac
+    Phi_m_tot = Phi_m + H_em * T_e + H_3 / H_2 * (Phi_c + H_w * T_e + air)  # Eq. Phimtot
+    k = C / DT_H  # [kW/K]
+    theta_m = (theta_m_prev * (k - 0.5 * (H_3 + H_em)) + Phi_m_tot) / (k + 0.5 * (H_3 + H_em))  # Eq. thetam
+    theta_m_mean = 0.5 * (theta_m + theta_m_prev)
+    theta_c = (H_mc * theta_m_mean + Phi_c + H_w * T_e + air) / (H_mc + H_w + H_1)  # Eq. thetac
+    theta_a = (H_ac * theta_c + H_ea * T_e + Phi_a + Phi) / (H_ac + H_ea)  # Eq. thetaa
+    return theta_m, theta_c, theta_a
+
+
 # Simulation ------------------------------------------------------------------
 def simulate_heat_demand(
     scenario: str,
@@ -540,14 +611,22 @@ def simulate_heat_demand(
     variant: str = BASE_VARIANT,
     period: str = BASE_PERIOD,
     power_limits: bool = True,  # design-load limits (Eqs. QHmax, QCmax); False = ideal controller
+    model: str | None = None,  # "1R1C" or "5R1C"; None = HEAT_MODEL
 ) -> tuple[pd.DataFrame, dict]:
     """Hourly space heating, space cooling and DHW demand of one building [kW].
 
     Returns (profiles, summary). ``profiles`` has index t = 1..8760 (UTC) and
-    columns Q_H_kW, Q_C_kW, Q_DHW_kW, T_in_degC (start of hour), theta_H_degC,
-    theta_C_degC, UA_kW_K, Q_int_kW, Q_sol_kW. ``summary`` holds the
-    parameters, annual totals and the validation quantity q_sim (Eq. valid).
+    columns Q_H_kW, Q_C_kW, Q_DHW_kW, T_in_degC, theta_H_degC, theta_C_degC,
+    UA_kW_K, Q_int_kW, Q_sol_kW. T_in_degC is the indoor temperature at the
+    start of the hour for 1R1C and the hourly mean air temperature for 5R1C.
+    5R1C adds theta_m_degC (mass, end of hour), theta_c_degC (surfaces, hourly
+    mean) and Q_gain_net_kW (gains that reach the three nodes, Eqs. Phia to
+    Phim). ``summary`` holds the parameters, annual totals and the validation
+    quantity q_sim (Eq. valid).
     """
+    model = HEAT_MODEL if model is None else model
+    if model not in ("1R1C", "5R1C"):
+        raise ValueError(f"model must be '1R1C' or '5R1C', not {model!r}")
     p = building_parameters(scenario, period)
     shares, use = p["use_shares"], p["use"]
     weather = load_meteoswiss(station, variant)
@@ -566,7 +645,7 @@ def simulate_heat_demand(
     # Eq. C: stability check of the explicit Euler step
     C = p["C_kWh_K"]
     tau = C / UA.max()
-    if tau <= TAU_MIN_H * DT_H:
+    if model == "1R1C" and tau <= TAU_MIN_H * DT_H:
         raise ValueError(f"{scenario}: tau = {tau:.1f} h <= {TAU_MIN_H} dt, Euler step unstable")
 
     # Eq. Qint: internal gains [kW]
@@ -579,6 +658,12 @@ def simulate_heat_demand(
         )
         for u, w in shares.items()
     )
+    # The three terms of Eq. Qint separately (people, appliances, lighting) [kW]; 5R1C only
+    Q_part = {
+        g: 1e-3 * p["A_E_m2"] * sum(w * use[u][f"q_{g}"] * sched[u][g if g != "p" else "occ"].to_numpy()
+                                     for u, w in shares.items())
+        for g in ("p", "app", "li")
+    }
     # Eq. Qsol: solar gains through the windows [kW]
     I_mean = sum(FACADE_SHARE * I_vert[f"I_{k}_W_m2"].to_numpy() for k in FACADE_AZIMUTH_DEG)
     Q_sol = 1e-3 * p["g"] * p["F_sh"] * p["A_wd_m2"] * I_mean
@@ -619,9 +704,51 @@ def simulate_heat_demand(
             T_in[i + 1] = T_free + k * (Q_H[i] - Q_C[i])  # Eq. Tnext
         return T_in, Q_H, Q_C
 
-    # Eq. warmup: first pass from theta_H at t = 1, keep only the second pass
-    T_first, _, _ = run_year(theta_H[0])
-    T_in, Q_H, Q_C = run_year(T_first[-1])
+    if model == "1R1C":
+        # Eq. warmup: first pass from theta_H at t = 1, keep only the second pass
+        T_first, _, _ = run_year(theta_H[0])
+        T_in, Q_H, Q_C = run_year(T_first[-1])
+        T_report = T_in[:-1]  # start of hour
+        T_air_end = T_in[1:]  # end of hour, what the controller targets
+        T_start = T_first[-1]
+        extra = {}
+    else:
+        r = rc5_parameters(p)
+        # Eqs. Phia, Phic, Phim: gains split to air, surface and mass node [kW]
+        Q_rad = sum(F_RAD[g] * Q_part[g] for g in F_RAD)
+        Phi_a = F_SA * Q_sol + Q_int - Q_rad
+        Phi_c = r["f_ic"] * Q_rad + (1.0 - F_SA) * r["f_sc"] * Q_sol
+        Phi_m = r["f_im"] * Q_rad + (1.0 - F_SA) * r["f_sm"] * Q_sol
+        Phi_10 = 1e-3 * Q_TEST_W_M2 * p["A_E_m2"]  # controller test power [kW]
+
+        def run_year_5r1c(theta_m0: float):
+            """Controller of spec 01, Section 5 (SIA 2044 Eq. 64) for t = 1..8760."""
+            th_m = np.empty(N_HOURS + 1)
+            th_c = np.empty(N_HOURS)
+            th_a = np.empty(N_HOURS)
+            Q_H = np.zeros(N_HOURS)
+            Q_C = np.zeros(N_HOURS)
+            th_m[0] = theta_m0
+            for i in range(N_HOURS):
+                args = (T_amb[i], H_V[i], Phi_a[i], Phi_c[i], Phi_m[i], r, C)
+                _, _, a0 = rc5_hour(th_m[i], 0.0, *args)  # step 1: free-floating
+                if a0 < theta_H[i] or a0 > theta_C[i]:
+                    target = theta_H[i] if a0 < theta_H[i] else theta_C[i]
+                    _, _, a10 = rc5_hour(th_m[i], Phi_10, *args)
+                    Phi_un = Phi_10 * (target - a0) / (a10 - a0)  # step 2: Eq. Phiun
+                    Q_H[i] = min(Q_H_max, max(0.0, Phi_un))  # step 3: plant limits
+                    Q_C[i] = min(Q_C_max, max(0.0, -Phi_un))
+                # step 4: state with the power actually delivered
+                th_m[i + 1], th_c[i], th_a[i] = rc5_hour(th_m[i], Q_H[i] - Q_C[i], *args)
+            return th_m, th_c, th_a, Q_H, Q_C
+
+        # Initial condition (warm-up): first pass from theta_m = theta_H at t = 1
+        th_m_first = run_year_5r1c(theta_H[0])[0]
+        th_m, th_c, th_a, Q_H, Q_C = run_year_5r1c(th_m_first[-1])
+        T_report = T_air_end = th_a  # hourly mean air temperature
+        T_start = th_m_first[-1]
+        extra = {"theta_m_degC": th_m[1:], "theta_c_degC": th_c,
+                 "Q_gain_net_kW": Phi_a + Phi_c + Phi_m}
 
     # Eqs. Shw, VDHW, QDHW: domestic hot water [kW]
     V_dhw = sum(
@@ -639,22 +766,25 @@ def simulate_heat_demand(
             "Q_H_kW": Q_H,
             "Q_C_kW": Q_C,
             "Q_DHW_kW": Q_DHW,
-            "T_in_degC": T_in[:-1],
+            "T_in_degC": T_report,
             "theta_H_degC": theta_H,
             "theta_C_degC": theta_C,
             "UA_kW_K": UA,
             "Q_int_kW": Q_int,
             "Q_sol_kW": Q_sol,
+            **extra,
         },
         index=idx,
     )
     A_E = p["A_E_m2"]
     summary = {
         **p,
+        **(r if model == "5R1C" else {}),
+        "model": model,
         "station": station,
         "variant": variant,
         "tau_min_h": tau,
-        "warmup_T_start_degC": T_first[-1],
+        "warmup_T_start_degC": T_start,
         # Eq. valid: no benchmark yet (q_ref open), so only q_sim is reported
         "q_sim_H_kWh_m2a": Q_H.sum() * DT_H / A_E,
         "q_sim_C_kWh_m2a": Q_C.sum() * DT_H / A_E,
@@ -665,9 +795,11 @@ def simulate_heat_demand(
         "Q_H_max_kW": Q_H_max,
         "Q_C_max_kW": Q_C_max,
         # hours where the limit stops the controller from reaching the setpoint
-        # by the end of the hour (by more than 0.5 K)
-        "hours_below_theta_H": int((theta_H - T_in[1:] > 0.5).sum()),
-        "hours_above_theta_C": int((T_in[1:] - theta_C > 0.5).sum()),
+        # (1R1C: end of hour; 5R1C: hourly mean air) by more than 0.5 K
+        "hours_below_theta_H": int((theta_H - T_air_end > 0.5).sum()),
+        "hours_above_theta_C": int((T_air_end - theta_C > 0.5).sum()),
+        "hours_at_Q_H_max": int(np.isclose(Q_H, Q_H_max).sum()),
+        "hours_at_Q_C_max": int(np.isclose(Q_C, Q_C_max).sum()),
     }
     return profiles, summary
 
@@ -818,7 +950,7 @@ if __name__ == "__main__":
         )
 
     # Heat demand of the nine reference buildings (spec 01), base case.
-    print("\nHeat demand [kWh/(m^2 a)] and peaks [kW]")
+    print(f"\nHeat demand [kWh/(m^2 a)] and peaks [kW], model {HEAT_MODEL}")
     for scenario in BUILDINGS:
         for site, station in SITE_STATIONS.items():
             _, s = simulate_heat_demand(scenario, station)
@@ -827,5 +959,5 @@ if __name__ == "__main__":
                 f"heat {s['q_sim_H_kWh_m2a']:5.1f}, cool {s['q_sim_C_kWh_m2a']:5.1f}, "
                 f"DHW {s['q_sim_DHW_kWh_m2a']:5.1f}; peaks {s['Q_H_peak_kW']:5.0f} / "
                 f"{s['Q_C_peak_kW']:5.0f}; hours >0.5 K below heating setpoint "
-                f"{s['hours_below_theta_H']}"
+                f"{s['hours_below_theta_H']}, at the heating limit {s['hours_at_Q_H_max']}"
             )

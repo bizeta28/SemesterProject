@@ -184,6 +184,64 @@ def test_dhw_annual_volume(s1_zurich):
     assert prof["Q_DHW_kW"].sum() == pytest.approx(expected, rel=1e-9)
 
 
+# 5R1C (spec 01, Section 5) ----------------------------------------------------
+@pytest.fixture(scope="module")
+def s1_zurich_5r1c():
+    return prep.simulate_heat_demand("S1", "SMA", model="5R1C")
+
+
+def test_default_model_is_1r1c(s1_zurich):
+    assert prep.HEAT_MODEL == "1R1C" and s1_zurich[1]["model"] == "1R1C"
+
+
+def test_rc5_opaque_series_gives_H_op(s1_zurich_5r1c):
+    """Eq. Hem: H_em in series with H_mc equals the opaque transmission H_op."""
+    r = s1_zurich_5r1c[1]
+    assert 1.0 / (1.0 / r["H_em_kW_K"] + 1.0 / r["H_mc_kW_K"]) == pytest.approx(r["H_op_kW_K"])
+    assert r["H_w_kW_K"] + r["H_op_kW_K"] == pytest.approx(r["H_T_kW_K"])
+
+
+def test_rc5_steady_state(s1_zurich_5r1c):
+    """Constant weather and air-node power P: the network settles at
+    theta_a - T_e = P / (H_ea + series(H_ac, H_w + H_op)), the textbook steady state."""
+    r = s1_zurich_5r1c[1]
+    H_ea, P, T_e = 0.5, 20.0, -5.0  # [kW/K], [kW], [degC]
+    th_m = T_e
+    for _ in range(20000):
+        th_m, th_c, th_a = prep.rc5_hour(th_m, P, T_e, H_ea, 0.0, 0.0, 0.0, r, r["C_kWh_K"])
+    K = H_ea + 1.0 / (1.0 / r["H_ac_kW_K"] + 1.0 / (r["H_w_kW_K"] + r["H_op_kW_K"]))
+    assert th_a - T_e == pytest.approx(P / K, rel=1e-9)
+
+
+def test_rc5_energy_balance_every_hour(s1_zurich_5r1c):
+    """Heat into the nodes minus losses = heat stored in the mass, hour by hour."""
+    prof, s = s1_zurich_5r1c
+    T_e = prep.load_meteoswiss("SMA")["T_amb_degC"].to_numpy()
+    H_V = prof["UA_kW_K"].to_numpy() - s["H_T_kW_K"]
+    th_m = prof["theta_m_degC"].to_numpy()
+    th_m_prev = np.r_[s["warmup_T_start_degC"], th_m[:-1]]
+    loss = (H_V * (prof["T_in_degC"].to_numpy() - T_e)
+            + s["H_w_kW_K"] * (prof["theta_c_degC"].to_numpy() - T_e)
+            + s["H_em_kW_K"] * (0.5 * (th_m + th_m_prev) - T_e))
+    inflow = prof["Q_H_kW"] - prof["Q_C_kW"] + prof["Q_gain_net_kW"]
+    np.testing.assert_allclose(inflow - loss, s["C_kWh_K"] * (th_m - th_m_prev) / prep.DT_H, atol=1e-8)
+
+
+def test_rc5_limits_and_ideal_band(s1_zurich_5r1c):
+    prof, s = s1_zurich_5r1c
+    assert prof["Q_H_kW"].max() <= s["Q_H_max_kW"] + 1e-9
+    assert prof["Q_C_kW"].max() <= s["Q_C_max_kW"] + 1e-9
+    assert ((prof["Q_H_kW"] > 0) & (prof["Q_C_kW"] > 0)).sum() == 0
+    ideal, _ = prep.simulate_heat_demand("S1", "SMA", power_limits=False, model="5R1C")
+    assert (ideal["T_in_degC"] >= ideal["theta_H_degC"] - 1e-6).all()
+    assert (ideal["T_in_degC"] <= ideal["theta_C_degC"] + 1e-6).all()
+
+
+def test_unknown_model():
+    with pytest.raises(ValueError):
+        prep.simulate_heat_demand("S1", "SMA", model="2R2C")
+
+
 # Non-IT electricity (spec 02) ------------------------------------------------
 @pytest.mark.parametrize("scenario", ["S1", "S2", "S3"])
 def test_electricity_equals_appliance_and_lighting_gains(scenario):

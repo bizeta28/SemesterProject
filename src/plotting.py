@@ -55,7 +55,6 @@ PLOT_HEAT_ANNUAL = True  # hourly heating / cooling / DHW over the year, one fig
 PLOT_HEAT_WEEKS = True  # winter, transition and summer week, Zurich
 PLOT_HEAT_SENSITIVITY = True  # one-at-a-time tornado of annual heating, Zurich
 PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + lighting stacked
-PLOT_ELEC_ANNUAL = True  # non-IT electricity over the year, all scenarios in one plot
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -692,31 +691,6 @@ def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) 
     _finish(fig, out, "electricity_week", _elec_footnote(), top=0.95)
 
 
-def plot_electricity_annual(runs: dict, out: Path) -> None:
-    """Hourly electricity (8760 values) per m² ERA over the year, all scenarios in one plot.
-
-    Per m² [W/m²], because the buildings differ by a factor of ~14 in size: in kW
-    S1 would be a flat line at the bottom. Thin lines; S3 drawn first so the
-    smaller office and clinic stay visible on top.
-    """
-    fig, ax = plt.subplots(figsize=(11, 4.5))
-    for z, scenario in enumerate(reversed(SCENARIOS)):
-        prof, p = runs[scenario]
-        x = prof.index.tz_localize(None)  # local wall-clock time for the date axis
-        ax.plot(x, prof["P_el_kW"].to_numpy() * 1e3 / p["A_E_m2"], color=ec.SCENARIO[scenario],
-                lw=0.3, zorder=2 + z,
-                label=f"{ec.SCENARIO_LABEL[scenario]}: {p['e_el_kWh_m2a']:.0f} kWh/m²a, "
-                      f"peak {p['P_el_peak_kW']:,.0f} kW")
-    ax.set_ylabel("Electricity [W/m²]")
-    ax.set_ylim(bottom=0)
-    _fmt_annual_ax(ax)
-    h, l = ax.get_legend_handles_labels()
-    leg = fig.legend(h[::-1], l[::-1], loc="upper center", ncol=3, frameon=False,
-                     bbox_to_anchor=(0.5, 0.995), fontsize=8)
-    for line in leg.get_lines():
-        line.set_linewidth(2)
-    _finish(fig, out, "electricity_annual", _elec_footnote(), top=0.92)
-
 # =====================================================================
 # MAIN
 # =====================================================================
@@ -761,12 +735,8 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_heat_weeks(runs, variant, heat_dir)
         if PLOT_HEAT_SENSITIVITY:
             plot_heat_sensitivity(variant, heat_dir)
-        if PLOT_ELEC_WEEK or PLOT_ELEC_ANNUAL:
-            elec = load_electricity_demand()
         if PLOT_ELEC_WEEK:
-            plot_electricity_week(elec, elec_dir)
-        if PLOT_ELEC_ANNUAL:
-            plot_electricity_annual(elec, elec_dir)
+            plot_electricity_week(load_electricity_demand(), elec_dir)
 
     print("\nAll done.")
 

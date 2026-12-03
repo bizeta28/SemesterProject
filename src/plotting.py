@@ -54,6 +54,8 @@ PLOT_HEAT_MONTHLY = True  # monthly heating / cooling / DHW per scenario and sit
 PLOT_HEAT_ANNUAL = True  # hourly heating / cooling / DHW over the year, one figure per scenario
 PLOT_HEAT_WEEKS = True  # winter, transition and summer week, Zurich
 PLOT_HEAT_SENSITIVITY = True  # one-at-a-time tornado of annual heating, Zurich
+PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + lighting stacked
+PLOT_ELEC_ANNUAL = True  # non-IT electricity over the year, all scenarios in one plot
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -640,6 +642,80 @@ def plot_heat_sensitivity(variant: str, out: Path, site: str = "Zurich") -> None
 
 
 # =====================================================================
+# NON-IT ELECTRICITY (spec 02)
+# =====================================================================
+
+
+def _elec_footnote() -> str:
+    """Model and base case, printed under every electricity figure."""
+    return (
+        "Appliances + lighting, spec docs/formulation/02_building_electricity_demand (src/prep.py). "
+        "CEA (SIA 2024) peak powers and schedules incl. monthly multiplier;\n"
+        "no daylight dependence, no fans, no process loads. Same at all three sites. "
+        "Shown in local time (Europe/Zurich)."
+    )
+
+
+def load_electricity_demand() -> dict[str, tuple[pd.DataFrame, dict]]:
+    """Profiles and summary per scenario (no weather input, so one per scenario),
+    with a local-time index (prep returns t = 1..8760, UTC)."""
+    local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
+    runs = {}
+    for scenario in SCENARIOS:
+        prof, summary = prep.electricity_demand(scenario)
+        runs[scenario] = (prof.set_index(local), summary)
+    return runs
+
+
+def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) -> None:
+    """One winter week per scenario, appliances and lighting stacked [kW per building]."""
+    fig, axes = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    hours = np.arange(168) / 24  # [days since Monday 00:00]
+    for ax, scenario in zip(axes, SCENARIOS):
+        prof, p = runs[scenario]
+        k = _week_start(prof.index, month, day)
+        week = prof.iloc[k:k + 168]
+        c = ec.SCENARIO[scenario]
+        ax.stackplot(hours, week["P_app_kW"], week["P_li_kW"],
+                     colors=[c, ec._light_partner(c)], labels=["appliances", "lighting"],
+                     zorder=2)
+        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\n[kW]", color=c)
+        ax.set_ylim(bottom=0)
+        ax.set_title(f"peak {week['P_el_kW'].max():,.0f} kW, ERA {p['A_E_m2']:,.0f} m²",
+                     loc="right", fontsize=8)
+        _fmt_ax(ax)
+    axes[-1].set_xticks(np.arange(7) + 0.5, WEEKDAYS)
+    axes[-1].set_xlim(0, 7)
+    axes[0].set_title(f"Winter week from {week.index[0]:%d %b}", loc="left")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2,
+               frameon=False, bbox_to_anchor=(0.5, 0.995))
+    _finish(fig, out, "electricity_week", _elec_footnote(), top=0.95)
+
+
+def plot_electricity_annual(runs: dict, out: Path) -> None:
+    """Daily electricity per m² ERA over the year, all scenarios in one plot.
+
+    Per m², because the buildings differ by a factor of ~14 in size. Daily sums,
+    because 3 x 8760 hourly lines on one axis overlap into solid bands.
+    """
+    fig, ax = plt.subplots(figsize=(11, 4.5))
+    for scenario in SCENARIOS:
+        prof, p = runs[scenario]
+        daily = prof["P_el_kW"].resample("D").sum() * prep.DT_H / p["A_E_m2"]  # [kWh/(m2 d)]
+        daily = daily[daily.index.year == prep.MODEL_YEAR].tz_localize(None)
+        ax.step(daily.index, daily.to_numpy(), where="post", color=ec.SCENARIO[scenario],
+                lw=1.0, zorder=2,
+                label=f"{ec.SCENARIO_LABEL[scenario]}: {p['e_el_kWh_m2a']:.0f} kWh/m²a, "
+                      f"{p['E_el_MWh_a']:,.0f} MWh/a")
+    ax.set_ylabel("Electricity [kWh/(m² d)]")
+    ax.set_ylim(bottom=0)
+    _fmt_annual_ax(ax)
+    fig.legend(*ax.get_legend_handles_labels(), loc="upper center", ncol=3,
+               frameon=False, bbox_to_anchor=(0.5, 0.995), fontsize=8)
+    _finish(fig, out, "electricity_annual", _elec_footnote(), top=0.92)
+
+
+# =====================================================================
 # MAIN
 # =====================================================================
 
@@ -659,6 +735,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     style_dir = figure_dir(out, "00_style")
     weather_dir = figure_dir(out, "01_inputs", "weather", variant)
     heat_dir = figure_dir(out, "01_inputs", "heat_demand", variant)
+    elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
     figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
@@ -682,6 +759,12 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_heat_weeks(runs, variant, heat_dir)
         if PLOT_HEAT_SENSITIVITY:
             plot_heat_sensitivity(variant, heat_dir)
+        if PLOT_ELEC_WEEK or PLOT_ELEC_ANNUAL:
+            elec = load_electricity_demand()
+        if PLOT_ELEC_WEEK:
+            plot_electricity_week(elec, elec_dir)
+        if PLOT_ELEC_ANNUAL:
+            plot_electricity_annual(elec, elec_dir)
 
     print("\nAll done.")
 

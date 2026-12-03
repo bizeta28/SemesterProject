@@ -184,6 +184,31 @@ def test_dhw_annual_volume(s1_zurich):
     assert prof["Q_DHW_kW"].sum() == pytest.approx(expected, rel=1e-9)
 
 
+# Non-IT electricity (spec 02) ------------------------------------------------
+@pytest.mark.parametrize("scenario", ["S1", "S2", "S3"])
+def test_electricity_equals_appliance_and_lighting_gains(scenario):
+    """Spec 02, Eq. consistency: P_el equals the appliance + lighting part of
+    Q_int in the heat model, hour by hour (no people, no solar)."""
+    el, s = prep.electricity_demand(scenario)
+    heat, h = prep.simulate_heat_demand(scenario, "SMA")
+    people = 1e-3 * h["A_E_m2"] * sum(
+        w * h["use"][u]["q_p"] * prep.cea_schedule_utc(u)["occ"].to_numpy()
+        for u, w in h["use_shares"].items()
+    )
+    np.testing.assert_allclose(heat["Q_int_kW"].to_numpy() - people, el["P_el_kW"].to_numpy(), rtol=1e-12)
+    assert (el["P_el_kW"] > 0).all() and len(el) == 8760
+
+
+def test_electricity_office_peak_and_base():
+    """S1 office: peak = A_E (q_app + q_li) x the scaled schedule peak, base = 0.1 x peak power."""
+    el, s = prep.electricity_demand("S1")
+    use = prep.cea_use("office")
+    sched = prep.cea_schedule_utc("office")
+    A_E = s["A_E_m2"]
+    peak = 1e-3 * A_E * (use["q_app"] * sched["app"].max() + use["q_li"] * sched["li"].max())
+    assert el["P_el_kW"].max() == pytest.approx(peak, rel=1e-12)
+    # night and weekend base load of the CEA office schedule: 0.1 (not scaled by the multiplier)
+    assert el["P_el_kW"].min() == pytest.approx(1e-3 * A_E * (use["q_app"] + use["q_li"]) * 0.1, rel=1e-12)
 def test_monthly_multiplier_as_cea():
     """Spec Eqs. mu_occ, mu_el: occ and hw scaled whole, app/li above base load."""
     mu = prep.cea_monthly_multiplier("office")

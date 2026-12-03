@@ -1,0 +1,79 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Bset}{\mathcal{B}}
+\newcommand{\Uset}{\mathcal{U}}
+
+\title{Hourly Non-IT Building Electricity Demand:\\ Model Formulation}
+\author{Semester Project, Empa UESL}
+\date{Draft, 2 December 2026}
+
+\begin{document}
+\maketitle
+
+\paragraph{Summary.}
+For every building $b$ we compute the hourly electricity demand of appliances and lighting over one year.
+It is a pre-processing calculation (no optimisation); the result is passed to ehubx as an exogenous electricity demand.
+It uses exactly the parameters and schedules that spec~01 (\texttt{01\_building\_heat\_demand.tex}) uses for the internal gains of appliances and lighting, so that every kWh of this electricity reappears as internal heat gain in the heat-demand model.
+The data-centre IT load and the heat pumps are \emph{not} part of this demand: the IT load is a separate input and the heat pumps are decision variables of the optimisation.
+Powers in kW, energies in kWh, $\Delta t = 1$\,h.
+
+\section{Sets and parameters}
+Sets $\Tset=\{1,\dots,8760\}$ (hours, $t=1$ is 1 Jan 00:00--01:00 UTC), $\Bset$ (buildings) and $\Uset$ (use types) are those of spec~01.
+\begin{longtable}{>{$}l<{$} p{9cm} l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+A^{\mathrm{E}}_b & Energy reference area (spec~01, Eq.~AE) & m$^2$\\
+w_{b,u} & Floor-area share of use type $u$ in building $b$ (spec~01) & --\\
+q^{\mathrm{app}}_u,\ q^{\mathrm{li}}_u & Peak appliance and lighting power, CEA \texttt{Ea\_Wm2}, \texttt{El\_Wm2} (SIA 2024 via CEA) & W/m$^2$\\
+\sigma^{\mathrm{app}}_{u,t},\ \sigma^{\mathrm{li}}_{u,t} & Appliance and lighting schedules in UTC, including CEA's monthly multiplier (spec~01, Eqs.~utc, mu\_occ and mu\_el) & --\\
+\bottomrule
+\end{longtable}
+
+\section{Electricity demand}
+For all $b\in\Bset$, $t\in\Tset$:
+\begin{align}
+P^{\mathrm{app}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \sum_{u\in\Uset} w_{b,u}\, q^{\mathrm{app}}_u\, \sigma^{\mathrm{app}}_{u,t} && \text{[kW]} \label{eq:Papp}\\
+P^{\mathrm{li}}_{b,t} &= 10^{-3} A^{\mathrm{E}}_b \sum_{u\in\Uset} w_{b,u}\, q^{\mathrm{li}}_u\, \sigma^{\mathrm{li}}_{u,t} && \text{[kW]} \label{eq:Pli}\\
+P^{\mathrm{el}}_{b,t} &= P^{\mathrm{app}}_{b,t} + P^{\mathrm{li}}_{b,t} && \text{[kW]} \label{eq:Pel}
+\end{align}
+This is CEA's \texttt{Eal = Ea + El} (\texttt{cea/demand/electrical\_loads.py}, \texttt{calc\_Eal\_Epro}, commit \texttt{6689057}) with CEA's deterministic schedules.
+
+\paragraph{Consistency with spec 01.} All of $P^{\mathrm{el}}_{b,t}$ is released as heat in the building in the same hour. The appliance and lighting terms of the internal gains (spec~01, Eq.~Qint) are therefore $P^{\mathrm{app}}_{b,t} + P^{\mathrm{li}}_{b,t}$, i.e.
+\begin{equation}
+\dot Q^{\mathrm{int}}_{b,t} = 10^{-3} A^{\mathrm{E}}_b \sum_{u\in\Uset} w_{b,u}\, q^{\mathrm{p}}_u\, \sigma^{\mathrm{occ}}_{u,t} + P^{\mathrm{el}}_{b,t}. \label{eq:consistency}
+\end{equation}
+
+\paragraph{What is not included (decided 2 Dec 2026).}
+\begin{itemize}
+\item \textbf{Daylight.} Lighting does not depend on daylight or irradiance. Neither CEA (\texttt{cea/demand/occupancy.py}: lighting = schedule $\times$ \texttt{El\_Wm2} $\times$ area) nor the CESAR-P SIA~2024 nominal profiles vary lighting with the season. A daylight model would be our own addition without a source.
+\item \textbf{Ventilation fans.} Zero. The base case has window ventilation for all use types (spec~01, heat recovery); CEA computes fan electricity only for mechanical ventilation.
+\item \textbf{Auxiliary pumps} (heating, cooling, DHW distribution): not included; they depend on the supply system chosen by the optimisation.
+\item \textbf{Process electricity} (CEA \texttt{Epro\_Wm2}: lab 16.5\,W/m$^2$, constant): parked together with the process heat of spec~01.
+\end{itemize}
+
+\section{Annual totals}
+After the calculation the specific annual demand is reported per building and per end use:
+\begin{equation}
+e^{\mathrm{app}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} P^{\mathrm{app}}_{b,t}\,\Delta t,\qquad
+e^{\mathrm{li}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} P^{\mathrm{li}}_{b,t}\,\Delta t \qquad \text{[kWh/(m$^2$a)]}. \label{eq:annual}
+\end{equation}
+No benchmark comparison (decided 3 Dec 2026).
+
+\section{Output to ehubx}
+For each building one column of 8760 values $P^{\mathrm{el}}_{b,t}$ [kW] in UTC, as electricity demand of the building's hub. The result does not depend on the site (no weather input), so the three sites of a scenario get the same profile.
+
+\section{Sources}
+\begin{itemize}
+\item Peak powers, schedules and monthly multiplier: City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters from SIA 2024 (2015) as listed in \texttt{schedule\_references.txt}.
+\item Equation \eqref{eq:Pel}: CEA, \texttt{cea/demand/electrical\_loads.py} and \texttt{cea/demand/occupancy.py}, commit \texttt{6689057}.
+\end{itemize}
+
+\end{document}

@@ -653,16 +653,6 @@ def simulate_heat_demand(
 
 
 # Non-IT electricity (spec 02) -------------------------------------------------
-# CESAR-P SIA 2024 nominal values [kWh/(m^2 a)] for the plausibility check (spec 02,
-# Eq. plaus): annual sum of the 8760-h fraction schedule x stated W/m^2 / 1000.
-# Office: 7.9 W/m^2 x 2615 h, 11.9 W/m^2 x 1918 h; hospital: 4.7 x 2105, 8.2 x 4085.
-# No lab profile in CESAR-P.
-SIA2024_CESARP_E_KWH_M2A = {
-    "office": {"app": 20.7, "li": 22.8},
-    "hospital": {"app": 9.9, "li": 33.5},
-}
-
-
 def electricity_demand(scenario: str, period: str = BASE_PERIOD) -> tuple[pd.DataFrame, dict]:
     """Hourly non-IT electricity demand of one building [kW] (spec 02).
 
@@ -674,7 +664,7 @@ def electricity_demand(scenario: str, period: str = BASE_PERIOD) -> tuple[pd.Dat
 
     Returns (profiles, summary). ``profiles`` has index t = 1..8760 (UTC) and
     columns P_app_kW, P_li_kW, P_el_kW. ``summary`` holds annual totals and
-    the specific values e_app, e_li [kWh/(m^2 a)] of Eq. plaus.
+    the specific values e_app, e_li [kWh/(m^2 a)] of Eq. annual.
     """
     p = building_parameters(scenario, period)
     shares, use, A_E = p["use_shares"], p["use"], p["A_E_m2"]
@@ -697,22 +687,13 @@ def electricity_demand(scenario: str, period: str = BASE_PERIOD) -> tuple[pd.Dat
         "scenario": scenario,
         "A_E_m2": A_E,
         "use_shares": shares,
-        # Eq. plaus
+        # Eq. annual
         "e_app_kWh_m2a": P_app.sum() * DT_H / A_E,
         "e_li_kWh_m2a": P_li.sum() * DT_H / A_E,
         "e_el_kWh_m2a": P_el.sum() * DT_H / A_E,
         "E_el_MWh_a": P_el.sum() * DT_H / 1e3,
         "P_el_peak_kW": P_el.max(),
         "P_el_min_kW": P_el.min(),
-        # area-weighted CESAR-P SIA 2024 benchmark, only if every use type has one
-        "e_ref_kWh_m2a": (
-            {
-                k: sum(w * SIA2024_CESARP_E_KWH_M2A[u][k] for u, w in shares.items())
-                for k in ("app", "li")
-            }
-            if all(u in SIA2024_CESARP_E_KWH_M2A for u in shares)
-            else None
-        ),
     }
     return profiles, summary
 

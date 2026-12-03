@@ -16,8 +16,7 @@ the heat model, hour by hour.
 - No daylight dependence of lighting (CEA and CESAR-P have none).
 - No fans (window ventilation in the base case), no auxiliary pumps.
 - Lab process electricity (CEA Epro 16.5 W/m², 24/7) parked, like the process heat.
-- Plausibility: annual kWh/m² per end use vs CESAR-P SIA 2024 nominal profiles; deviation
-  reported, not corrected.
+- Annual kWh/m² per end use is reported; no benchmark comparison (decided 3 Dec).
 - Same profile at all three sites (no weather input).
 
 **Open:** writer to the case `demands.csv` waits for the hub / energy-carrier ids.

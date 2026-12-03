@@ -8,8 +8,8 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
   electricity per building, same CEA peak powers and UTC schedules as the internal
   gains of spec 01, so the electricity equals the appliance and lighting gains hour by
   hour. No daylight dependence, no fans, no pumps, lab process electricity parked
-  (Bea, 2 Dec). `src/prep.py`: `electricity_demand()` and the CESAR-P SIA 2024
-  plausibility values.
+  (Bea, 2 Dec). `src/prep.py`: `electricity_demand()`. No benchmark comparison in code
+  (Bea, 3 Dec).
 - **Tested:** `pytest tests/ --ignore=tests/test_main.py` (47 passed; `test_main.py`
   needs ehubx, not installed in this environment). New tests: electricity equals
   Q_int minus people gains for S1-S3; S1 peak and base load. Spec `.tex` not compiled

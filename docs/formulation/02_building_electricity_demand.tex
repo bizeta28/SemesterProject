@@ -59,13 +59,13 @@ This is CEA's \texttt{Eal = Ea + El} (\texttt{cea/demand/electrical\_loads.py}, 
 \item \textbf{Process electricity} (CEA \texttt{Epro\_Wm2}: lab 16.5\,W/m$^2$, constant): parked together with the process heat of spec~01.
 \end{itemize}
 
-\section{Plausibility check}
-After the calculation the specific annual demand is reported per building and per end use,
+\section{Annual totals}
+After the calculation the specific annual demand is reported per building and per end use:
 \begin{equation}
 e^{\mathrm{app}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} P^{\mathrm{app}}_{b,t}\,\Delta t,\qquad
-e^{\mathrm{li}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} P^{\mathrm{li}}_{b,t}\,\Delta t \qquad \text{[kWh/(m$^2$a)]}, \label{eq:plaus}
+e^{\mathrm{li}}_b = \frac{1}{A^{\mathrm{E}}_b}\sum_{t\in\Tset} P^{\mathrm{li}}_{b,t}\,\Delta t \qquad \text{[kWh/(m$^2$a)]}. \label{eq:annual}
 \end{equation}
-and compared with the SIA~2024 values in the CESAR-P nominal profiles (office: appliances 20.7, lighting 22.8; hospital: 9.9 and 33.5\,kWh/(m$^2$a), computed from the 8760-h schedules and the stated W/m$^2$). The deviation is reported, not corrected. Known gap: CEA office lighting (15.9\,W/m$^2$) gives about 70\,\% more lighting energy than the CESAR-P value (11.9\,W/m$^2$, different schedule). SIA~2024 itself was not checked (paywalled).
+No benchmark comparison (decided 3 Dec 2026).
 
 \section{Output to ehubx}
 For each building one column of 8760 values $P^{\mathrm{el}}_{b,t}$ [kW] in UTC, as electricity demand of the building's hub. The result does not depend on the site (no weather input), so the three sites of a scenario get the same profile.
@@ -74,7 +74,6 @@ For each building one column of 8760 values $P^{\mathrm{el}}_{b,t}$ [kW] in UTC,
 \begin{itemize}
 \item Peak powers, schedules and monthly multiplier: City Energy Analyst (CEA), Swiss database \texttt{cea/databases/CH}, commit \texttt{6689057}, MIT licence; use parameters from SIA 2024 (2015) as listed in \texttt{schedule\_references.txt}.
 \item Equation \eqref{eq:Pel}: CEA, \texttt{cea/demand/electrical\_loads.py} and \texttt{cea/demand/occupancy.py}, commit \texttt{6689057}.
-\item Plausibility values: CESAR-P (Empa, \texttt{hues-platform/cesar-p-core}, commit \texttt{24a7b90}, AGPL-3.0), \texttt{SIA2024\_OFFICE\_nominal.csvy}, \texttt{SIA2024\_HOSPITAL\_nominal.csvy}, derived from SIA 2024 (2016). No lab profile.
 \end{itemize}
 
 \end{document}

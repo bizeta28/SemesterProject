@@ -693,27 +693,29 @@ def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) 
 
 
 def plot_electricity_annual(runs: dict, out: Path) -> None:
-    """Daily electricity per m² ERA over the year, all scenarios in one plot.
+    """Hourly electricity (8760 values) per m² ERA over the year, all scenarios in one plot.
 
-    Per m², because the buildings differ by a factor of ~14 in size. Daily sums,
-    because 3 x 8760 hourly lines on one axis overlap into solid bands.
+    Per m² [W/m²], because the buildings differ by a factor of ~14 in size: in kW
+    S1 would be a flat line at the bottom. Thin lines; S3 drawn first so the
+    smaller office and clinic stay visible on top.
     """
     fig, ax = plt.subplots(figsize=(11, 4.5))
-    for scenario in SCENARIOS:
+    for z, scenario in enumerate(reversed(SCENARIOS)):
         prof, p = runs[scenario]
-        daily = prof["P_el_kW"].resample("D").sum() * prep.DT_H / p["A_E_m2"]  # [kWh/(m2 d)]
-        daily = daily[daily.index.year == prep.MODEL_YEAR].tz_localize(None)
-        ax.step(daily.index, daily.to_numpy(), where="post", color=ec.SCENARIO[scenario],
-                lw=1.0, zorder=2,
+        x = prof.index.tz_localize(None)  # local wall-clock time for the date axis
+        ax.plot(x, prof["P_el_kW"].to_numpy() * 1e3 / p["A_E_m2"], color=ec.SCENARIO[scenario],
+                lw=0.3, zorder=2 + z,
                 label=f"{ec.SCENARIO_LABEL[scenario]}: {p['e_el_kWh_m2a']:.0f} kWh/m²a, "
-                      f"{p['E_el_MWh_a']:,.0f} MWh/a")
-    ax.set_ylabel("Electricity [kWh/(m² d)]")
+                      f"peak {p['P_el_peak_kW']:,.0f} kW")
+    ax.set_ylabel("Electricity [W/m²]")
     ax.set_ylim(bottom=0)
     _fmt_annual_ax(ax)
-    fig.legend(*ax.get_legend_handles_labels(), loc="upper center", ncol=3,
-               frameon=False, bbox_to_anchor=(0.5, 0.995), fontsize=8)
+    h, l = ax.get_legend_handles_labels()
+    leg = fig.legend(h[::-1], l[::-1], loc="upper center", ncol=3, frameon=False,
+                     bbox_to_anchor=(0.5, 0.995), fontsize=8)
+    for line in leg.get_lines():
+        line.set_linewidth(2)
     _finish(fig, out, "electricity_annual", _elec_footnote(), top=0.92)
-
 
 # =====================================================================
 # MAIN

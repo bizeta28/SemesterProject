@@ -358,3 +358,4 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - "no power limit" row only shown for 1R1C (in 5R1C the design-load limit almost never binds).
 - Tested: `pytest tests/test_plotting.py` (7 passed); plot regenerated for 1R1C and 5R1C.
 - Open: S3 5R1C 9 K setback saves only 0.1 kWh/m²a (37.8 → 37.7); not investigated.
+- Typical-weeks plot: DHW line now Empa blue (was grey); heating red and cooling navy unchanged.

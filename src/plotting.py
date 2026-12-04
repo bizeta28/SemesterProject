@@ -567,7 +567,9 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
     weeks = {"Winter": (1, 15), "Transition": (4, 15), "Summer": (7, 15)}
     series = {"space heating": ("Q_H_kW", ec.CARRIER["heat"]),
               "space cooling": ("Q_C_kW", ec.CARRIER["cooling"]),
-              "DHW": ("Q_DHW_kW", ec.TEXT_LIGHT)}
+              # DHW = Empa blue ("water"); chosen by Bea 4 Dec over grey and over the
+              # muted variants. Same hue as the electricity carrier and close to S1.
+              "DHW": ("Q_DHW_kW", ec.ANCHOR["blue"])}
     fig, axes = plt.subplots(3, 3, figsize=(13, 8), sharex=True, sharey="row")
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):

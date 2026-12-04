@@ -21,7 +21,8 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
     expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
     expected += [f"01_inputs/heat_demand/{v}/{k}.png" for k in (
         "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich",
-        "model_comparison_zurich")]
+        "model_comparison_zurich", "energy_signature_zurich", "load_duration_zurich",
+        "carpet_heating_zurich")]
     expected += [f"01_inputs/heat_demand/{v}/annual_demand_{s}.png" for s in ("S1", "S2", "S3")]
     expected += [f"01_inputs/electricity_demand/{k}.png" for k in ("electricity_week",)]
     assert names == sorted(expected)

@@ -359,3 +359,4 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - Tested: `pytest tests/test_plotting.py` (7 passed); plot regenerated for 1R1C and 5R1C.
 - Open: S3 5R1C 9 K setback saves only 0.1 kWh/m²a (37.8 → 37.7); not investigated.
 - Typical-weeks plot: DHW line now Empa blue (was grey); heating red and cooling navy unchanged.
+- New plausibility plots (switches PLOT_HEAT_SIGNATURE / _DURATION / _CARPET, Zurich, model = prep.HEAT_MODEL): energy signature (daily heating vs daily mean T_amb, linear fit and mean-UA slope), load duration curve (FLH, design-load limit dashed), carpet plot (day x hour, scenario-hue colour ramp, zero = grey). Tested: `pytest tests/test_plotting.py` (7 passed). Open: no full-load-hour benchmark yet (SIA 384/2 paywalled).

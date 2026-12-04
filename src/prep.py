@@ -231,16 +231,18 @@ CEA_CONSTRUCTION = {"1971-1980": "STANDARD3", "2011-2019": "STANDARD5"}
 CEA_USE = {"office": "OFFICE", "hospital": "HOSPITAL", "lab": "LAB"}
 
 # Ventilation heat recovery efficiency eta_HR [-]. Base 0 for all use types
-# (decided 1 Dec 2026): CEA gives 1971-1980 buildings window ventilation without
-# heat recovery (HVAC_VENTILATION_AS0, any use type) and CESAR-P never enables
-# it. Sensitivity "retrofitted ventilation unit": hospital 0.73, lab 0.68
+#: CEA gives 1971-1980 buildings window ventilation without heat recovery and 
+# CESAR-P never enables it. 
+# 
+# Sensitivity "retrofitted ventilation unit": hospital 0.73, lab 0.68
 # (EU 1253/2014, Annex III pt 2: minimum for non-residential units from 2018;
 # 0.68 = run-around coil, lab exhaust must not mix with supply air).
 ETA_HR = {"office": 0.0, "hospital": 0.0, "lab": 0.0}
 ETA_HR_RETROFIT = {"office": 0.0, "hospital": 0.73, "lab": 0.68}  # sensitivity
 
 # CESAR-P SIA 2024 nominal profile used for the setback depth of each use type.
-# CESAR-P has no lab profile: lab uses the office depth (assumption); sensitivity 0 K.
+# CESAR-P has no lab profile: lab uses the office depth (assumption); 
+# Sensitivity 0 K (no setback)
 CESARP_PROFILE = {
     "office": "SIA2024_OFFICE_nominal.csvy",
     "hospital": "SIA2024_HOSPITAL_nominal.csvy",
@@ -249,6 +251,9 @@ CESARP_PROFILE = {
 
 # Reference buildings (spec 01, Eq. gwr). One synthetic building per scenario,
 # identical at all three sites. "use_shares" = w_{b,u}.
+#TODO: Extend to include different buildings per location in S2 and S3
+# (S1 identical is ok but we could think of doing a reference set of GWR 
+# data per canton so that is also differing)
 GWR_CANTONS = ("ZH", "TI", "VD")
 BUILDINGS = {
     "S1": {

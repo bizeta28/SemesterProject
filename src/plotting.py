@@ -44,16 +44,16 @@ VARIANT = prep.BASE_VARIANT
 OUTPUT_FOLDER = prep.REPO_ROOT / "figures"
 
 # Which plots to generate (set to False to skip)
-PLOT_PALETTE = True  # colour scheme overview (colormaps, scenario x site)
-PLOT_AIR_TEMPERATURE = True
-PLOT_GHI = True
-PLOT_MEAN_DAYS = True
+PLOT_PALETTE = False  # colour scheme overview (colormaps, scenario x site)
+PLOT_AIR_TEMPERATURE = False
+PLOT_GHI = False
+PLOT_MEAN_DAYS = False
 # Building heat demand, spec 01 (src/prep.simulate_heat_demand)
-PLOT_HEAT_BALANCE = True  # annual energy balance, all 9 buildings
-PLOT_HEAT_MONTHLY = True  # monthly heating / cooling / DHW per scenario and site
-PLOT_HEAT_ANNUAL = True  # hourly heating / cooling / DHW over the year, one figure per scenario
-PLOT_HEAT_WEEKS = True  # winter, transition and summer week, Zurich
-PLOT_HEAT_SENSITIVITY = True  # one-at-a-time tornado of annual heating, Zurich
+PLOT_HEAT_BALANCE = False  # annual energy balance, all 9 buildings
+PLOT_HEAT_MONTHLY = False  # monthly heating / cooling / DHW per scenario and site
+PLOT_HEAT_ANNUAL = False  # hourly heating / cooling / DHW over the year, one figure per scenario
+PLOT_HEAT_WEEKS = False  # winter, transition and summer week, Zurich
+PLOT_HEAT_SENSITIVITY = False  # one-at-a-time tornado of annual heating, Zurich
 PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + lighting stacked
 
 # How sites are told apart in line plots, besides lightness:

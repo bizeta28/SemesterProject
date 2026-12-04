@@ -20,7 +20,9 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
     expected = [f"01_inputs/weather/{v}/{k}.png" for k in ("air_temperature", "ghi", "mean_days")]
     expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
     expected += [f"01_inputs/heat_demand/{v}/{k}.png" for k in (
-        "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich")]
+        "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich",
+        "model_comparison_zurich", "energy_signature_zurich", "load_duration_zurich",
+        "carpet_heating_zurich")]
     expected += [f"01_inputs/heat_demand/{v}/annual_demand_{s}.png" for s in ("S1", "S2", "S3")]
     expected += [f"01_inputs/electricity_demand/{k}.png" for k in ("electricity_week",)]
     assert names == sorted(expected)
@@ -54,8 +56,10 @@ def test_heating_with_restores_prep():
     assert q > base  # more infiltration -> more heating
 
 
-def test_energy_balance_closes():
+@pytest.mark.parametrize("model", ["1R1C", "5R1C"])
+def test_energy_balance_closes(monkeypatch, model):
     """Heat in = heat out over the year, up to the change in stored heat."""
+    monkeypatch.setattr(prep, "HEAT_MODEL", model)
     runs = plotting.load_heat_demand(prep.BASE_VARIANT)
     prof, p = runs[("S2", "Zurich")]
     T_amb = prep.load_meteoswiss("SMA")["T_amb_degC"].to_numpy()

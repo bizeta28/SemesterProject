@@ -21,6 +21,7 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
 
 import empa_colors as ec
@@ -54,6 +55,12 @@ PLOT_HEAT_MONTHLY = True  # monthly heating / cooling / DHW per scenario and sit
 PLOT_HEAT_ANNUAL = True  # hourly heating / cooling / DHW over the year, one figure per scenario
 PLOT_HEAT_WEEKS = True  # winter, transition and summer week, Zurich
 PLOT_HEAT_SENSITIVITY = True  # one-at-a-time tornado of annual heating, Zurich
+PLOT_HEAT_MODEL_COMPARISON = True  # 1R1C vs 5R1C, winter week, Zurich (both models, whatever the switch)
+# Plausibility checks of the heat-demand profiles (Zurich):
+PLOT_HEAT_SIGNATURE = True  # energy signature: daily heating vs daily mean outdoor temperature
+PLOT_HEAT_DURATION = True  # load duration curve of hourly space heating
+PLOT_HEAT_CARPET = True  # carpet plot: day of year x hour of day, space heating
+# The building model of all other heat figures is the switch prep.HEAT_MODEL ("1R1C" or "5R1C").
 PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + lighting stacked
 
 # How sites are told apart in line plots, besides lightness:
@@ -368,7 +375,7 @@ WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 def _heat_footnote(variant: str, per_m2: bool = True) -> str:
     """Model and base case, printed under every heat-demand figure."""
     return (
-        "1R1C model, spec docs/formulation/01_building_heat_demand (src/prep.py). Base case: "
+        f"{prep.HEAT_MODEL} model, spec docs/formulation/01_building_heat_demand (src/prep.py). Base case: "
         f"weather {variant}, envelope {prep.BASE_PERIOD}, design-load power limits, "
         "heat recovery 0.\n"
         + ("Per m² energy reference area (ERA). " if per_m2 else "Per building [kW]. ")
@@ -393,23 +400,42 @@ def load_heat_demand(variant: str) -> dict[tuple[str, str], tuple[pd.DataFrame, 
 def _energy_balance(prof: pd.DataFrame, p: dict, T_amb: np.ndarray) -> dict[str, float]:
     """Annual heat flows of one building [kWh/m²a], split by path.
 
-    Losses use the same terms as the simulation: U*A*(T_in - T_amb) per
-    element (Eq. HT, floor with b_f) and H_V = UA - H_T for air (Eq. HV).
-    A loss is net: in summer, when T_amb > T_in, it counts negative.
+    Losses use the same terms as the simulation. A loss is net: in summer,
+    when T_amb is above the inside temperature, it counts negative.
+    1R1C: U*A*(T_in - T_amb) per element (Eq. HT, floor with b_f) and
+    H_V = UA - H_T for air (Eq. HV), with the start-of-hour T_in.
+    5R1C: windows H_w*(theta_c - T_amb), opaque elements H_em*(mean theta_m - T_amb)
+    split over walls, roof and floor by their share of H_op, air H_V*(theta_a - T_amb).
+    Gains are those that reach the nodes (Eqs. Phia to Phim): the part that
+    the 5R1C split sends straight out through the windows is not counted.
     """
-    dT = prof["T_in_degC"].to_numpy() - T_amb  # [K], start-of-hour T_in, as in the Euler step
+    per_m2 = prep.DT_H / p["A_E_m2"]  # kW per hour -> kWh/m²
     H = {  # [kW/K]
         "walls": 1e-3 * p["U_wall"] * p["A_wl_m2"],
         "windows": 1e-3 * p["U_win"] * p["A_wd_m2"],
         "roof": 1e-3 * p["U_roof"] * p["A_r_m2"],
         "floor": 1e-3 * prep.B_F * p["U_floor"] * p["A_f_m2"],
     }
-    per_m2 = prep.DT_H / p["A_E_m2"]  # kW per hour -> kWh/m²
-    flows = {k: (h * dT).sum() * per_m2 for k, h in H.items()}
-    flows["air"] = ((prof["UA_kW_K"].to_numpy() - p["H_T_kW_K"]) * dT).sum() * per_m2
+    H_V = prof["UA_kW_K"].to_numpy() - p["H_T_kW_K"]
+    Q_int, Q_sol = prof["Q_int_kW"].to_numpy(), prof["Q_sol_kW"].to_numpy()
+    if p.get("model", "1R1C") == "1R1C":
+        dT = prof["T_in_degC"].to_numpy() - T_amb  # [K], start-of-hour T_in, as in the Euler step
+        flows = {k: (h * dT).sum() * per_m2 for k, h in H.items()}
+        flows["air"] = (H_V * dT).sum() * per_m2
+        internal, solar = Q_int, Q_sol
+    else:
+        th_m = prof["theta_m_degC"].to_numpy()
+        th_m_mean = 0.5 * (th_m + np.r_[p["warmup_T_start_degC"], th_m[:-1]])
+        opaque = (p["H_em_kW_K"] * (th_m_mean - T_amb)).sum() * per_m2
+        flows = {k: opaque * H[k] / p["H_op_kW_K"] for k in ("walls", "roof", "floor")}
+        flows["windows"] = (p["H_w_kW_K"] * (prof["theta_c_degC"].to_numpy() - T_amb)).sum() * per_m2
+        flows["air"] = (H_V * (prof["T_in_degC"].to_numpy() - T_amb)).sum() * per_m2
+        # gains that reach the nodes: solar from Eqs. Phia-Phim, internal = the rest
+        solar = Q_sol * (prep.F_SA + (1 - prep.F_SA) * (p["f_sc"] + p["f_sm"]))
+        internal = prof["Q_gain_net_kW"].to_numpy() - solar
     flows["cooling"] = prof["Q_C_kW"].sum() * per_m2
-    flows["internal"] = prof["Q_int_kW"].sum() * per_m2
-    flows["solar"] = prof["Q_sol_kW"].sum() * per_m2
+    flows["internal"] = internal.sum() * per_m2
+    flows["solar"] = solar.sum() * per_m2
     flows["heating"] = prof["Q_H_kW"].sum() * per_m2
     return flows
 
@@ -546,7 +572,9 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
     weeks = {"Winter": (1, 15), "Transition": (4, 15), "Summer": (7, 15)}
     series = {"space heating": ("Q_H_kW", ec.CARRIER["heat"]),
               "space cooling": ("Q_C_kW", ec.CARRIER["cooling"]),
-              "DHW": ("Q_DHW_kW", ec.TEXT_LIGHT)}
+              # DHW = Empa blue ("water"); chosen by Bea 4 Dec over grey and over the
+              # muted variants. Same hue as the electricity carrier and close to S1.
+              "DHW": ("Q_DHW_kW", ec.ANCHOR["blue"])}
     fig, axes = plt.subplots(3, 3, figsize=(13, 8), sharex=True, sharey="row")
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):
@@ -571,6 +599,154 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
                frameon=False, bbox_to_anchor=(0.5, 0.995))
     _finish(fig, out, f"typical_weeks_{site.lower()}", _heat_footnote(variant)
             + f" Site: {site}.", top=0.95)
+
+
+def plot_heat_model_comparison(variant: str, out: Path, site: str = "Zurich",
+                               month: int = 1, day: int = 15) -> None:
+    """1R1C vs 5R1C in one winter week, per scenario: heating [W/m²] (left) and
+    indoor temperatures (right). Runs both models, independent of prep.HEAT_MODEL."""
+    station = prep.SITE_STATIONS[site]
+    local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
+    styles = {"1R1C": dict(color=ec.ANCHOR["grey"], lw=1.2), "5R1C": dict(color=ec.CARRIER["heat"], lw=1.4)}
+    fig, axes = plt.subplots(3, 2, figsize=(13, 8), sharex=True)
+    hours = np.arange(168) / 24  # [days since Monday 00:00]
+    for i, scenario in enumerate(SCENARIOS):
+        res = {m: prep.simulate_heat_demand(scenario, station, variant, model=m) for m in styles}
+        res = {m: (prof.set_index(local), summ) for m, (prof, summ) in res.items()}
+        k = _week_start(res["5R1C"][0].index, month, day)
+        ax_q, ax_t = axes[i]
+        for m, (prof, summ) in res.items():
+            week = prof.iloc[k:k + 168]
+            ax_q.plot(hours, week["Q_H_kW"].to_numpy() * 1e3 / summ["A_E_m2"], **styles[m],
+                      label=f"{m}: {summ['q_sim_H_kWh_m2a']:.1f} kWh/m²a, "
+                            f"{summ['hours_at_Q_H_max']} h at the power limit", zorder=2)
+            ax_t.plot(hours, week["T_in_degC"].to_numpy(), **styles[m], zorder=2,
+                      label="1R1C: building node (start of hour)" if m == "1R1C" else "5R1C: air node")
+        week5 = res["5R1C"][0].iloc[k:k + 168]
+        ax_t.plot(hours, week5["theta_m_degC"].to_numpy(), color=styles["5R1C"]["color"], lw=1.0,
+                  ls="--", label="5R1C: mass node", zorder=2)
+        ax_t.plot(hours, week5["theta_H_degC"].to_numpy(), color=ec.TEXT, lw=0.8, ls=":",
+                  label="heating setpoint", zorder=2)
+        limit = res["5R1C"][1]["Q_H_max_kW"] * 1e3 / res["5R1C"][1]["A_E_m2"]
+        ax_q.axhline(limit, color=ec.TEXT_LIGHT, lw=0.8, ls="--")
+        ax_q.text(7, limit, "power limit ", ha="right", va="bottom", fontsize=7, color=ec.TEXT_LIGHT)
+        ax_q.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nheating [W/m²]", color=ec.SCENARIO[scenario])
+        ax_t.set_ylabel("[°C]")
+        ax_q.legend(fontsize=7, loc="upper left", frameon=False)
+        if i == 0:
+            ax_t.legend(fontsize=7, loc="lower right", frameon=False, ncol=2)
+            ax_q.set_title(f"Space heating, week from {week.index[0]:%d %b}")
+            ax_t.set_title("Indoor temperatures")
+        for ax in (ax_q, ax_t):
+            _fmt_ax(ax)
+    for ax in axes[-1]:
+        ax.set_xticks(np.arange(7) + 0.5, WEEKDAYS)
+        ax.set_xlim(0, 7)
+    note = (f"1R1C (Section 4) vs 5R1C (Section 5, proposed). Weather {variant}, envelope "
+            f"{prep.BASE_PERIOD}, design-load power limits, heat recovery 0. Site: {site}. "
+            "Per m² ERA. Local time.")
+    _finish(fig, out, f"model_comparison_{site.lower()}", note, top=0.97)
+
+
+# ---------------------------------------------------------------------
+# Plausibility checks of the heat-demand profiles
+# ---------------------------------------------------------------------
+def plot_heat_signature(runs: dict, data: dict, variant: str, out: Path,
+                        site: str = "Zurich") -> None:
+    """Energy signature: daily space heating vs daily mean outdoor temperature.
+
+    Check: a real building gives a roughly straight line below a balance
+    temperature. Solid line = least-squares fit on heating days (daily heating
+    above 2 % of the maximum). Dotted line = slope expected from the mean
+    heat-loss coefficient UA (transmission + ventilation, Eq. UA), drawn from the
+    same balance temperature. Weekend days of S1/S3 sit near 0: unoccupied, no
+    ventilation, setback holds without heating.
+    """
+    T_day = data[site]["T_amb_degC"].resample("D").mean()  # [degC], local days
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.6), sharey=True)
+    for ax, scenario in zip(axes, SCENARIOS):
+        prof, p = runs[(scenario, site)]
+        c = ec.SCENARIO[scenario]
+        q_day = prof["Q_H_kW"].resample("D").sum() * 1e3 / p["A_E_m2"]  # [Wh/(m2 d)]
+        T = T_day.reindex(q_day.index)
+        ax.scatter(T, q_day, s=8, color=c, alpha=0.6, lw=0, zorder=2)
+        heating = q_day > 0.02 * q_day.max()
+        slope, icpt = np.polyfit(T[heating], q_day[heating], 1)  # [Wh/(m2 K d)], [Wh/(m2 d)]
+        T_bal = -icpt / slope  # [degC] balance temperature of the fit
+        ua = prof["UA_kW_K"].mean() * 24e3 / p["A_E_m2"]  # [Wh/(m2 K d)]
+        x = np.linspace(T.min(), T_bal, 10)
+        ax.plot(x, slope * x + icpt, color=c, lw=1.4, zorder=3,
+                label=f"fit: {-slope:.0f} Wh/m²K·d, T_bal {T_bal:.1f} °C")
+        ax.plot(x, ua * (T_bal - x), color=ec.TEXT_LIGHT, ls=":", lw=1.2, zorder=3,
+                label=f"mean UA: {ua:.0f} Wh/m²K·d")
+        ax.set_title(ec.SCENARIO_LABEL[scenario], color=c)
+        ax.set_xlabel("daily mean outdoor temperature [°C]")
+        ax.legend(frameon=False, fontsize=8, loc="upper right")
+        _fmt_ax(ax)
+    axes[0].set_ylabel("daily space heating [Wh/m²]")
+    _finish(fig, out, f"energy_signature_{site.lower()}", _heat_footnote(variant)
+            + f" Site: {site}. Fit on days with heating > 2 % of the maximum.")
+
+
+def plot_heat_duration(runs: dict, variant: str, out: Path, site: str = "Zurich") -> None:
+    """Load duration curve: hourly space heating sorted from highest to lowest.
+
+    Check: a flat top = hours at the design-load limit (Eq. QHmax); a thin
+    spike = few reheat hours set the peak. Full-load hours FLH = annual
+    heating / peak heating [h]. Log x axis so the peak hours are visible.
+    """
+    fig, ax = plt.subplots(figsize=(10.5, 5))
+    for scenario in SCENARIOS:
+        prof, p = runs[(scenario, site)]
+        q = np.sort(prof["Q_H_kW"].to_numpy())[::-1] * 1e3 / p["A_E_m2"]  # [W/m2]
+        x = np.arange(1, len(q) + 1)  # [h], rank of the hour
+        flh = q.sum() / q[0] if q[0] > 0 else 0.0  # [h]
+        ax.plot(x, q, color=ec.SCENARIO[scenario], lw=1.5,
+                label=f"{ec.SCENARIO_LABEL[scenario]}: FLH {flh:,.0f} h, "
+                      f"{int((q > 0).sum()):,} h with heating")
+        ax.axhline(p["Q_H_max_kW"] * 1e3 / p["A_E_m2"], color=ec.SCENARIO[scenario],
+                   ls="--", lw=0.8, alpha=0.6)
+    ax.set_xscale("log")
+    ax.set_xlim(1, len(q))
+    ax.set_xlabel("hours per year, sorted [h] (log scale)")
+    ax.set_ylabel("space heating [W/m²]")
+    ax.legend(frameon=False, fontsize=8, loc="lower left")
+    _fmt_ax(ax)
+    _finish(fig, out, f"load_duration_{site.lower()}", _heat_footnote(variant)
+            + f" Site: {site}.\nDashed = design-load limit. FLH = full-load hours = annual / peak.",
+            top=0.97)
+
+
+def plot_heat_carpet(runs: dict, variant: str, out: Path, site: str = "Zurich") -> None:
+    """Carpet plot of hourly space heating: day of year (x) x hour of day (y).
+
+    Check: schedules (office hours, weekends), heating season, and the
+    UTC -> local shift (band edges must not jump at the clock changes; the
+    blank hour in late March is the skipped hour at the spring change).
+    Colour = scenario hue (white -> scenario colour -> dark, chosen by Bea 4 Dec),
+    own scale per panel, capped at the 99.5th percentile; zero heating = light grey.
+    """
+    fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True)
+    for ax, scenario in zip(axes, SCENARIOS):
+        prof, p = runs[(scenario, site)]
+        q = prof["Q_H_kW"] * 1e3 / p["A_E_m2"]  # [W/m2]
+        grid = (pd.DataFrame({"day": q.index.dayofyear, "hour": q.index.hour, "q": q.to_numpy()})
+                .pivot_table(index="hour", columns="day", values="q"))
+        c = ec.SCENARIO[scenario]
+        cmap = LinearSegmentedColormap.from_list(
+            scenario, [ec.with_lightness(c, 0.97, 0.10), c, ec.with_lightness(c, 0.28, 0.9)]
+        ).with_extremes(bad=ec.GRID)  # bad = masked = hours without heating
+        vmax = np.nanpercentile(grid.to_numpy(), 99.5)
+        im = ax.pcolormesh(grid.columns, grid.index, np.ma.masked_less_equal(grid.to_numpy(), 0),
+                           cmap=cmap, vmin=0, vmax=vmax, shading="nearest")
+        fig.colorbar(im, ax=ax, pad=0.01, label="W/m²")
+        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nhour of day", color=c)
+        ax.set_yticks([0, 6, 12, 18, 23])
+        ax.tick_params(length=0)
+    starts = pd.date_range(f"{prep.MODEL_YEAR}-01-01", periods=12, freq="MS")
+    axes[-1].set_xticks(starts.dayofyear, [d.strftime("%b") for d in starts])
+    _finish(fig, out, f"carpet_heating_{site.lower()}", _heat_footnote(variant)
+            + f" Site: {site}. Grey = no heating.")
 
 
 def _heating_with(scenario: str, station: str, variant: str, period: str = prep.BASE_PERIOD,
@@ -612,12 +788,18 @@ def plot_heat_sensitivity(variant: str, out: Path, site: str = "Zurich") -> None
             "infiltration divisor 30 / 10": (h(N_INF_DIVISOR=30.0), h(N_INF_DIVISOR=10.0)),
             # A_E = f * A_fp * n_fl (prep.ERA_FACTOR)
             "ERA factor 0.95 / 0.75": (h(ERA_FACTOR=0.95), h(ERA_FACTOR=0.75)),
-            "setback 0 K / CESAR-P (base)": (h(cesarp_setback=lambda use: 0.0), base),
+            # setback depth: base = CESAR-P (office/lab 3 K); 9 K = CEA Ths_setb 12 degC
+            # (office, lab); the hospital schedule has no setback hours, so it is unchanged
+            "setback 0 K / 9 K (base 3 K)": (
+                h(cesarp_setback=lambda use: 0.0),
+                h(cesarp_setback=lambda use, f=prep.cesarp_setback: f(use) if use == "hospital" else 9.0)),
             # prep.ETA_HR_RETROFIT: 0.73 hospital, 0.68 lab, office stays 0
             "heat recovery retrofit / 0 (base)": (h(ETA_HR=dict(prep.ETA_HR_RETROFIT)), base),
             "envelope 2011-2019 / 1971-1980 (base)": (h(period="2011-2019"), base),
-            "no power limit / design load (base)": (h(power_limits=False), base),
         }
+        if prep.HEAT_MODEL == "1R1C":
+            # in 5R1C the design-load limit (almost) never binds, so the row says nothing there
+            cases["no power limit / design load (base)"] = (h(power_limits=False), base)
         if scenario == "S3":
             cases["lab share 0 / 0.5 (base 0.3)"] = (h(BUILDINGS=_s3_lab_share(0.0)),
                                                      h(BUILDINGS=_s3_lab_share(0.5)))
@@ -702,6 +884,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     print(f"\n{'=' * 60}")
     print("  plotting.py")
     print(f"  Variant       : {variant}")
+    print(f"  Heat model    : {prep.HEAT_MODEL}")
     print(f"  Sites         : {prep.SITE_STATIONS}")
     print(f"  Site encoding : {SITE_ENCODING}")
     print(f"  Output        : {out}")
@@ -710,7 +893,9 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     data = load_weather_local(variant)
     style_dir = figure_dir(out, "00_style")
     weather_dir = figure_dir(out, "01_inputs", "weather", variant)
-    heat_dir = figure_dir(out, "01_inputs", "heat_demand", variant)
+    # 1R1C (default) keeps the folder of the approved spec; other models get their own
+    heat_folder = variant if prep.HEAT_MODEL == "1R1C" else f"{variant}_{prep.HEAT_MODEL}"
+    heat_dir = figure_dir(out, "01_inputs", "heat_demand", heat_folder)
     elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
     figure_dir(out, "03_report")  # for your hand-picked figures
 
@@ -723,7 +908,8 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_ghi(data, variant, weather_dir)
         if PLOT_MEAN_DAYS:
             plot_mean_days(data, variant, weather_dir)
-        if PLOT_HEAT_BALANCE or PLOT_HEAT_MONTHLY or PLOT_HEAT_ANNUAL or PLOT_HEAT_WEEKS:
+        if (PLOT_HEAT_BALANCE or PLOT_HEAT_MONTHLY or PLOT_HEAT_ANNUAL or PLOT_HEAT_WEEKS
+                or PLOT_HEAT_SIGNATURE or PLOT_HEAT_DURATION or PLOT_HEAT_CARPET):
             runs = load_heat_demand(variant)
         if PLOT_HEAT_BALANCE:
             plot_heat_balance(runs, variant, heat_dir)
@@ -733,8 +919,16 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_heat_annual(runs, variant, heat_dir)
         if PLOT_HEAT_WEEKS:
             plot_heat_weeks(runs, variant, heat_dir)
+        if PLOT_HEAT_SIGNATURE:
+            plot_heat_signature(runs, data, variant, heat_dir)
+        if PLOT_HEAT_DURATION:
+            plot_heat_duration(runs, variant, heat_dir)
+        if PLOT_HEAT_CARPET:
+            plot_heat_carpet(runs, variant, heat_dir)
         if PLOT_HEAT_SENSITIVITY:
             plot_heat_sensitivity(variant, heat_dir)
+        if PLOT_HEAT_MODEL_COMPARISON:
+            plot_heat_model_comparison(variant, figure_dir(out, "01_inputs", "heat_demand", variant))
         if PLOT_ELEC_WEEK:
             plot_electricity_week(load_electricity_demand(), elec_dir)
 

@@ -3,6 +3,22 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-03 · docs/formulation/01_building_heat_demand.tex, Section 5 · 5R1C behind a switch
+- **Added:** `prep.HEAT_MODEL` ("1R1C" default, "5R1C") and `model=` argument of
+  `simulate_heat_demand`. `rc5_parameters` (Eqs. Hwop, At, Hac, Hmc, Hem, fdist), `rc5_hour`
+  (Eqs. H123 to thetaa), controller and warm-up of Section 5. Open choices run with the
+  recommended options: design-load limits kept, A_E throughout. 5R1C profiles add theta_m,
+  theta_c and Q_gain_net; summary adds the network parameters and hours at the power limits.
+- **Plots:** model in the footnote; 5R1C heat figures go to `heat_demand/<variant>_5R1C/`;
+  energy balance handles 5R1C; new `model_comparison_zurich` (1R1C vs 5R1C, winter week).
+- **Tested:** 1R1C output bit-identical to before for all 9 buildings. New tests: H_em series,
+  steady state vs analytic, hourly energy balance (closes to 1e-8 kW), limits, ideal band.
+  Node equations match RC_BuildingSimulator (commit 97c1cdd72) to 4e-14 K on 1252 random hours
+  (one-off check, not in the test suite). `pytest tests --ignore tests/test_main.py`: all pass.
+- **Results (Zurich, heat kWh/m2a, 1R1C -> 5R1C):** S1 40.5 -> 37.0, S2 61.7 -> 61.5,
+  S3 37.9 -> 37.8; hours at the heating limit S1 482 -> 0, S3 139 -> 0.
+- **Open issues:** Section 5 approval (base model), keep power limits, A_E vs A_f, c_m 0.5 vs 0.26.
+
 ## 2026-12-03 · no spec (maintenance) · pandas deprecation
 - **Changed:** `DatetimeIndex.dayofweek` -> `day_of_week` in src/prep.py (CEA schedule day type)
   and src/plotting.py (`_week_start`); removes the Pandas4Warning on every run. No behaviour change.
@@ -336,3 +352,11 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Changed:** case-centric layout, `src/main.py` entry point, smoke case.
 - **Tested:** `pytest tests/` (4 passed); `_smoke` solved end to end with GLPK.
 - **Open issues:** no project cases migrated yet.
+
+## 2026-12-04 · spec 01 sensitivity plot · setback 9 K row
+- `plot_heat_sensitivity`: setback row now "0 K / 9 K (base 3 K)"; 9 K = CEA office/lab Ths_setb 12 °C, hospital unchanged (no setback hours).
+- "no power limit" row only shown for 1R1C (in 5R1C the design-load limit almost never binds).
+- Tested: `pytest tests/test_plotting.py` (7 passed); plot regenerated for 1R1C and 5R1C.
+- Open: S3 5R1C 9 K setback saves only 0.1 kWh/m²a (37.8 → 37.7); not investigated.
+- Typical-weeks plot: DHW line now Empa blue (was grey); heating red and cooling navy unchanged.
+- New plausibility plots (switches PLOT_HEAT_SIGNATURE / _DURATION / _CARPET, Zurich, model = prep.HEAT_MODEL): energy signature (daily heating vs daily mean T_amb, linear fit and mean-UA slope), load duration curve (FLH, design-load limit dashed), carpet plot (day x hour, scenario-hue colour ramp, zero = grey). Tested: `pytest tests/test_plotting.py` (7 passed). Open: no full-load-hour benchmark yet (SIA 384/2 paywalled).

@@ -121,7 +121,8 @@ def fetch_year(year: int, key: str, factor: str = "direct", flow_traced: bool = 
         for d in r.get("data", []):
             rows.append({
                 "datetime_utc": pd.Timestamp(d["datetime"]).tz_convert("UTC"),
-                "g_co2_kWh": d.get("value"),
+                # v4 calls the value "carbonIntensity", v5 "value"
+                "g_co2_kWh": d.get("carbonIntensity", d.get("value")),
                 "is_estimated": bool(d.get("isEstimated", False)),
                 "estimation_method": d.get("estimationMethod") or "",
             })
@@ -165,7 +166,10 @@ def main() -> None:
         df.to_csv(path, index=False, date_format="%Y-%m-%dT%H:%MZ")
         print(f"  -> {path.relative_to(REPO_ROOT)}: {len(df)} h, "
               f"{df.is_estimated.mean():.1%} estimated, "
-              f"mean {df.g_co2_kWh.mean():.0f} g/kWh\n")
+              f"mean {df.g_co2_kWh.mean():.0f} g/kWh, {df.g_co2_kWh.isna().sum()} h without value")
+        print("  estimation methods (share of hours):")
+        print(df.estimation_method.replace("", "measured").value_counts(normalize=True)
+              .round(3).to_string() + "\n")
 
 
 if __name__ == "__main__":

@@ -1118,8 +1118,8 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     data = load_weather_local(variant)
     style_dir = figure_dir(out, "00_style")
     weather_dir = figure_dir(out, "01_inputs", "weather", variant)
-    # 1R1C (default) keeps the folder of the approved spec; other models get their own
-    heat_folder = variant if prep.HEAT_MODEL == "1R1C" else f"{variant}_{prep.HEAT_MODEL}"
+    # one folder per building model, e.g. 2035_RCP85_DRY_1R1C / ..._5R1C
+    heat_folder = f"{variant}_{prep.HEAT_MODEL}"
     heat_dir = figure_dir(out, "01_inputs", "heat_demand", heat_folder)
     elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
     price_dir = figure_dir(out, "01_inputs", "electricity_prices")

@@ -34,7 +34,9 @@ SemesterProject/
   tests/              fast checks, no solver licence needed
   notebooks/          exploration only; nothing the results depend on
   docs/
-    formulation/      one spec per model change, approved before coding
+    formulation/      one spec (.tex + .pdf) per change, approved before coding
+      inputs/         pre-processing of exogenous inputs (specs 01-04)
+      model/          energy-hub formulation (from spec 05)
     CHANGES.md        log of model changes and runs
     private/          local only, git-ignored
   results_examples/   the only tracked results (hand-picked for the report)
@@ -106,7 +108,7 @@ the report are copied to `results_examples/`.
 
 ## Workflow
 
-1. Write or update the spec in `docs/formulation/` and get it approved.
+1. Write or update the spec in `docs/formulation/inputs/` or `model/` and get it approved.
 2. Change inputs in a **new** case folder (reference cases are never edited).
 3. Run, check against the reference numbers, log the result in `docs/CHANGES.md`.
 

@@ -2,7 +2,7 @@
 
 The full GWR building tables (data/raw/gwr/<canton>/gebaeude_batiment_edificio.csv,
 BFS public data, level A) are 35-80 MB per canton and are NOT committed. This
-script keeps only what spec 01 (docs/formulation/01_building_heat_demand.tex,
+script keeps only what spec 01 (docs/formulation/inputs/01_building_heat_demand.tex,
 Eq. gwr) needs and writes data/raw/gwr/gwr_extract.csv:
 
 - cantons ZH, TI, VD (the three sites);

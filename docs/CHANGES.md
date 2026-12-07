@@ -1,7 +1,16 @@
 # Changes
 
 One entry per model change or analysis session, newest first:
-date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
+date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spec") · what changed · what was tested · open issues.
+
+## 2026-12-07 · no spec · docs/formulation split into inputs/ and model/
+- **Changed:** specs 01-04 moved to `docs/formulation/inputs/` (input pre-processing); new empty
+  `docs/formulation/model/` for the hub formulation (next spec = 05). One `.tex` + `.pdf` per spec,
+  all PDFs tracked (02 PDF added). `.md` summaries of 01 and 02 removed (content is in the `.tex`).
+  LaTeX build files git-ignored. Path references in `src/` comments, READMEs updated. Entries below
+  keep their old paths as history.
+- **Tested:** `py_compile` of the edited `src/` files (comment/docstring changes only).
+- **Open:** none.
 
 ## 2026-12-07 · docs/formulation/01_building_heat_demand.tex (time zone paragraph) · calendar year 2027
 - **Changed:** `prep.MODEL_YEAR` 2035 -> 2027 (decided by Bea, 7 Dec 2026). The system represents
@@ -377,3 +386,10 @@ date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what ch
 - **Tested:** `pytest tests/ --ignore=tests/test_main.py` (80 passed; `test_main.py` needs ehubx, not installed here). New `tests/test_prices.py`: local-time HT windows incl. DST, HT hours/year, assignment, ElCom check (4 operators within 0.3 Rp/kWh), file layout, demand charge.
 - **Open issues:** no case uses the prices yet; the KPI functions take the hourly import series, the results reader comes with the first case. Spot-energy sensitivity needs day-ahead data. Minimum billed power (SiL PRO n, SIE 30 kW) not applied. Feed-in price: separate spec.
 - **Plots (same PR):** `plotting.py` switches `PLOT_PRICE_COMPONENTS`, `PLOT_PRICE_WEEK`, `PLOT_DEMAND_CHARGE` → `figures/01_inputs/electricity_prices/`: per-kWh components HT/NT, one week of c_t in local time, demand charge on the S1 Zurich estimated load (January, ewz HT peak). Tested: `pytest tests/test_plotting.py tests/test_prices.py` (32 passed). Finding: the billed peak (75 kW) is the morning reheat spike of space heating at the design-load limit; the demand charge is ~29 % of the estimated annual bill (9.5 of 32.8 kCHF).
+
+## 2026-12-07 · spec 04 · grid carbon intensity of imports
+- **Changed:** spec 04 `.tex`/`.pdf`. `src/fetch_grid_co2.py`: Electricity Maps API (key from `ELECTRICITYMAPS_API_KEY`), zone CH, hourly, `direct`, flow-traced, 10-day chunks → `data/raw/grid_co2/em_CH_<year>_...csv`. `prep.py`: `load_grid_co2` (gaps ≤ 3 h interpolated, longer = error), `grid_co2_shift` (Eq. sigma, weekday alignment, 2025 → 2027 = 48 h; leap 2024 = 96 h, wraps at 8784), `import_co2` (Eq. eimp, kg/kWh; `structure="flat"` sensitivity), `write_import_co2` (ehubx profile, `profile_key` co2, unit kg/kWh). Exports: nothing written (e_exp = 0, no credit). `kpis.py`: `import_emissions` (Eq. Mimp, ebar), `avoided_emissions` (Eq. avoid). `plotting.py`: `PLOT_GRID_CO2_YEARS` → `figures/01_inputs/grid_co2/grid_co2_years.png` (2024/25/26 monthly mean + 10–90 % band, winter/summer mean day). EM CSVs and generated `import_co2*.csv` git-ignored (licence: no redistribution; repo public).
+- **Tested:** `pytest tests/ --ignore=tests/test_main.py` (88 passed) incl. new `tests/test_grid_co2.py` on synthetic files (shift/weekdays incl. leap year, units, gaps, incomplete 2026, file layout, KPIs). Plot rendered on synthetic data only. **Not tested against the real API** (no key here).
+- **Open issues:** EM past-range path and max range per request unverified (first fetch will show); ehubx profile key `co2` checked in the parser of the old fork only, confirm on d436c9b; no case uses the profile yet.
+- **Update (same day, after first fetch):** v5 path `/v5/carbon-intensity/actuals/range` (v4 fallback). Base changed to the last 12 complete months (`GRID_CO2_BASE = "last12"`: Jan–Nov 2026 + Dec 2025; sensitivities "2025", "2024"). Calendar mapping now per month: same calendar hour in the source year, moved ≤ 3 days to the same weekday (stays inside the source year) — `grid_co2_source_times` replaces `grid_co2_shift`. Plot shows the model input (dashed). Real data (Bea's laptop): mean 16/22/29 g/kWh (2024/25/26), 95–100 % of hours estimated by EM. Tested: `pytest tests/test_grid_co2.py` (11 passed).
+- **Plots folder (asked by Bea, same PR):** 1R1C heat figures now go to `heat_demand/<variant>_1R1C/` (was `<variant>/`), like `_5R1C`. The 1R1C vs 5R1C comparison stays in `heat_demand/<variant>/`.

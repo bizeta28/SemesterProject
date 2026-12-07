@@ -1,6 +1,6 @@
 """KPIs computed from a results folder cases/<case>/results/<timestamp>/.
 
-One function per KPI, each citing its definition (docs/formulation/kpis.md or
+One function per KPI, each citing its definition (docs/formulation/model/kpis.md or
 the spec named in the docstring). Functions never re-run or modify the model.
 """
 
@@ -49,3 +49,30 @@ def electricity_cost(
     fixed = 12 * float(prep.tariff(operator, tariff)["F_CHF_month"])
     return {"energy_CHF": energy, "demand_CHF": demand, "fixed_CHF": fixed,
             "total_CHF": energy + demand + fixed}
+
+
+def import_emissions(P_imp_kW: pd.Series, e_imp: pd.Series | None = None) -> dict:
+    """Import CO2 M^imp_h [kg/a], Eq. Mimp, and import-weighted mean factor
+    e_bar_h [kg/kWh], Eq. ebar, spec 04.
+
+    ``P_imp_kW``: hourly grid import of one hub, index t = 1..8760.
+    ``e_imp``: import emission factor [kg/kWh] (default: prep.import_co2()).
+    Also returns the unweighted annual mean of e_imp: e_bar below it means
+    imports sit in lower-carbon hours than average.
+    """
+    e = (prep.import_co2() if e_imp is None else e_imp).to_numpy()
+    P = np.asarray(P_imp_kW, dtype=float)
+    M = float((e * P).sum() * prep.DT_H)
+    E = float(P.sum() * prep.DT_H)
+    return {"M_imp_kg": M, "e_bar_kg_kWh": M / E if E > 0 else np.nan,
+            "e_mean_kg_kWh": float(e.mean())}
+
+
+def avoided_emissions(P_exp_kW: pd.Series, e_imp: pd.Series | None = None) -> float:
+    """Avoided CO2 of exports M^avoid_h [kg/a], Eq. avoid, spec 04.
+
+    Reported separately, never subtracted from the hub's emissions (no export
+    credit, Scope 2). Exports valued at the hourly grid factor.
+    """
+    e = (prep.import_co2() if e_imp is None else e_imp).to_numpy()
+    return float((e * np.asarray(P_exp_kW, dtype=float)).sum() * prep.DT_H)

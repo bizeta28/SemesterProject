@@ -18,3 +18,16 @@ __pycache__/
 
 # Full GWR canton downloads (35-80 MB each): local only; the committed subset is data/raw/gwr/gwr_extract.csv
 data/raw/gwr/*/
+
+# Electricity Maps data (spec 04): licence forbids redistribution, repo is public.
+# Raw downloads and the generated ehubx CO2 profile stay local.
+data/raw/grid_co2/*.csv
+cases/*/inputs/basic/profiles/import_co2*.csv
+
+# LaTeX build files (spec PDFs themselves are tracked)
+docs/formulation/**/*.aux
+docs/formulation/**/*.fdb_latexmk
+docs/formulation/**/*.fls
+docs/formulation/**/*.out
+docs/formulation/**/*.synctex.gz
+docs/formulation/**/*.toc

@@ -8,7 +8,7 @@ Architecture and Building Systems, ETH Zurich, folder `cea/databases/CH/`, pinne
 
 Only the files the model uses are committed, **unmodified**, with the folder
 layout of `cea/databases/CH/`. Do not edit them; derived inputs are produced by
-`src/prep.py`. Spec: `docs/formulation/01_building_heat_demand.tex`.
+`src/prep.py`. Spec: `docs/formulation/inputs/01_building_heat_demand.tex`.
 
 ## Licence
 

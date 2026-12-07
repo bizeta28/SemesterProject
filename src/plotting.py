@@ -65,6 +65,8 @@ PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + light
 PLOT_PRICE_COMPONENTS = True  # spec 03: per-kWh import price split into components, HT vs NT
 PLOT_PRICE_WEEK = True  # spec 03: hourly import price over one week, local time
 PLOT_DEMAND_CHARGE = True  # spec 03: demand charge on the monthly peak, S1 Zurich estimate
+PLOT_GRID_CO2_YEARS = True  # spec 04: grid CO2 intensity, monthly mean and spread per year (needs EM files)
+GRID_CO2_COMPARE_YEARS = (2024, 2025, 2026)  # years in the comparison; missing files are skipped
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -1028,6 +1030,64 @@ def plot_demand_charge(out: Path, scenario: str = "S1", site: str = "Zurich",
             "no data centre; hourly peak (billed: 15 min).", top=0.97)
 
 # =====================================================================
+# GRID CARBON INTENSITY (spec 04)
+# =====================================================================
+
+
+def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
+    """Year check of spec 04: EM carbon intensity of CH, per year.
+
+    Left: monthly mean and 10-90 % band of the hourly values (months in local
+    time), only months present in every year (2026 is not complete).
+    Right: mean day (local time) in winter (Dec-Feb) and summer (Jun-Aug).
+    Raw data, before the weekday shift. Years without a file are skipped.
+    """
+    data = {}
+    for y in years:
+        try:
+            data[y] = prep.load_grid_co2(y, complete=y != max(years))
+        except FileNotFoundError as e:
+            print(f"  skipped {y}: {e}")
+    if not data:
+        print("  no grid CO2 files: run src/fetch_grid_co2.py first")
+        return
+    lightness = np.linspace(0.30, 0.75, len(data))
+    colors = {y: ec.with_lightness(ec.ANCHOR["violet"], L) for y, L in zip(data, lightness)}
+    months = sorted(set.intersection(*[
+        set(d.index.tz_convert(prep.LOCAL_TZ).month[d.index.tz_convert(prep.LOCAL_TZ).year == y])
+        for y, d in data.items()]))
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw=dict(width_ratios=[1.6, 1]))
+    for y, d in data.items():
+        loc = d.index.tz_convert(prep.LOCAL_TZ)
+        g = d["g_co2_kWh"][loc.year == y].groupby(loc.month[loc.year == y])
+        m = g.mean().reindex(months)
+        lo, hi = g.quantile(0.10).reindex(months), g.quantile(0.90).reindex(months)
+        lab = f"{y} (mean {d.g_co2_kWh.mean():.0f} g/kWh, {d.is_estimated.mean():.0%} estimated)"
+        a1.plot(months, m, "o-", color=colors[y], lw=1.8, ms=4, zorder=3, label=lab)
+        a1.fill_between(months, lo, hi, color=colors[y], alpha=0.15, lw=0, zorder=2)
+        for season, mm, ls in (("winter", (12, 1, 2), "-"), ("summer", (6, 7, 8), "--")):
+            sel = loc.month.isin(mm)
+            day = d["g_co2_kWh"][sel].groupby(loc.hour[sel]).mean()
+            a2.plot(day.index, day.values, ls=ls, color=colors[y], lw=1.6, zorder=2,
+                    label=f"{y} {season}")
+    a1.set_xticks(months, [pd.Timestamp(2000, m, 1).strftime("%b") for m in months])
+    a1.set_ylabel("Carbon intensity [g CO$_2$/kWh]")
+    a1.set_ylim(bottom=0)
+    a1.set_title("Monthly mean, band = 10–90 % of hours", loc="left", fontsize=9)
+    a1.legend(frameon=False, fontsize=8)
+    a2.set_xticks(range(0, 24, 6))
+    a2.set_xlabel("Hour of day (local time)")
+    a2.set_ylim(bottom=0)
+    a2.set_title("Mean day, winter (Dec–Feb) vs summer (Jun–Aug)", loc="left", fontsize=9)
+    a2.legend(frameon=False, fontsize=7, ncol=2)
+    for a in (a1, a2):
+        _fmt_ax(a)
+    _finish(fig, out, "grid_co2_years",
+            f"Source: Electricity Maps, zone {prep.GRID_CO2_ZONE}, {prep.GRID_CO2_FACTOR} "
+            f"emission factors, {'flow-traced (consumption)' if prep.GRID_CO2_FLOW_TRACED else 'production'} "
+            "mix; spec 04. Raw years, before the weekday shift.", top=0.93)
+
+# =====================================================================
 # MAIN
 # =====================================================================
 
@@ -1052,6 +1112,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     heat_dir = figure_dir(out, "01_inputs", "heat_demand", heat_folder)
     elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
     price_dir = figure_dir(out, "01_inputs", "electricity_prices")
+    co2_dir = figure_dir(out, "01_inputs", "grid_co2")
     figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
@@ -1092,6 +1153,8 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_price_week(price_dir)
         if PLOT_DEMAND_CHARGE:
             plot_demand_charge(price_dir)
+        if PLOT_GRID_CO2_YEARS:
+            plot_grid_co2_years(co2_dir)
 
     print("\nAll done.")
 

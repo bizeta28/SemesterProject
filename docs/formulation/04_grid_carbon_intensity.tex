@@ -1,0 +1,122 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\newcommand{\tocheck}[1]{{\color{red}#1}}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Hset}{\mathcal{H}}
+
+\title{Grid Carbon Intensity of Imported Electricity:\\ Model Formulation}
+\author{Semester Project, Empa UESL}
+\date{Approved, 7 December 2026\\[2pt] {\color{red}\small Red: not yet verified.}}
+
+\begin{document}
+\maketitle
+
+\section{Approach}
+\begin{itemize}
+\item One hourly CO$_2$ intensity profile for grid imports, the same for all hubs (one zone: CH).
+\item Source: Electricity Maps (EM) API, academic access, zone \texttt{CH}, year 2025 (latest full year).
+\item \textbf{Operational} emissions only: \texttt{emissionFactorType=direct}. Life-cycle = sensitivity.
+\item \textbf{Consumption-based}: \texttt{flowTraced=true}. Imports enter with the mix of the exporting zone. Switzerland's own production is mostly hydro and nuclear, so the variation over hours and seasons comes mainly from imports.
+\item \textbf{Average} intensity. Marginal not available (EM discontinued it in 2025). Limitation: average factors are not the emissions caused by an added kWh, so CO$_2$ savings from load shifting are only an indicator.
+\item Export (PV feed-in): \textbf{no CO$_2$ credit} (GHG Protocol Scope~2; guarantees of origin go to the utility). Avoided emissions are a separate KPI. No sensitivity (decided 7 Dec 2026).
+\item Role in the model: KPI now; same parameter usable for a CO$_2$ objective (ehubx has one) or a multi-objective run later.
+\item Unit: g\,CO$_2$/kWh from EM, kg\,CO$_2$/kWh in the model. $\Delta t = 1$\,h.
+\end{itemize}
+
+\section{Sets}
+\begin{align*}
+\Tset &= \{1,\dots,8760\} &&\text{model hours; } t=1 \text{ is 1 Jan 2027 00:00 UTC}\\
+\Tset' &= \{1,\dots,8760\} &&\text{data hours; } t'=1 \text{ is 1 Jan 2025 00:00 UTC}\\
+\Hset &= \{1,\dots,9\} &&\text{hubs}
+\end{align*}
+
+\section{Parameters}
+\begin{table}[h]\centering\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{>{$}l<{$} l l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+g_{t'} & EM carbon intensity, CH, hour $t'$ of 2025 (direct, flow-traced) & g\,CO$_2$/kWh\\
+\epsilon_{t'} & 1 if EM marks the value as estimated (\texttt{isEstimated}) & --\\
+e^{\mathrm{imp}}_{t} & Import emission factor in the model, hour $t$ & kg\,CO$_2$/kWh\\
+e^{\mathrm{exp}}_{t} & Export emission factor (= 0) & kg\,CO$_2$/kWh\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data request}
+\texttt{GET /v5/carbon-intensity/actuals/past-range} \tocheck{(path inferred from the v5 \texttt{actuals/latest} page; check on first fetch)} with
+\texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, start 2025-01-01T00:00Z, end 2026-01-01T00:00Z. Fetched in 10-day chunks \tocheck{(maximum range per request not documented)}. Timestamps in UTC = start of hour.
+
+\section{Calendar mapping 2025 $\rightarrow$ 2027}
+Grid intensity has a weekly pattern (demand, imports). 1 Jan 2025 is a Wednesday, 1 Jan 2027 a Friday. Each model hour takes the 2025 hour with the same weekday, i.e.\ shifted by 48\,h, wrapping at the end:
+\begin{equation}
+\sigma(t) = \big((t - 1 + 48) \bmod 8760\big) + 1 \label{eq:sigma}
+\end{equation}
+The last 48\,h of 2027 (Thu 30 and Fri 31 Dec) take 1--2 Jan 2025 (Wed, Thu): weekday mismatch on 2 days in the holiday period. Public holidays are not aligned. Both years have 8760\,h. Other data years: shift $24\,((d_{2027}-d_{y}) \bmod 7)$\,h with $d$ the weekday of 1 Jan, modulo the hours of year $y$; for the leap year 2024 (8784\,h, shift 96\,h) 24 of its hours are unused.
+
+\section{Model input}
+\begin{align}
+e^{\mathrm{imp}}_{t} &= 10^{-3}\, g_{\sigma(t)} && \forall t\in\Tset \quad \text{[kg\,CO$_2$/kWh]} \label{eq:eimp}\\
+e^{\mathrm{exp}}_{t} &= 0 && \forall t\in\Tset \label{eq:eexp}
+\end{align}
+Gaps: missing hours $\le 3$ in a row are linearly interpolated; longer gaps stop the script. The script reports $\sum_{t'}\epsilon_{t'}/8760$ (share of estimated hours).
+
+\section{Emissions (ehubx)}
+ehubx computes per import and stage (variable \texttt{V\_ImpCo2}):
+\begin{equation}
+M^{\mathrm{imp}}_h = \sum_{t\in\Tset} e^{\mathrm{imp}}_{t}\, P^{\mathrm{imp}}_{h,t}\, \Delta t \quad \text{[kg\,CO$_2$/a]} \label{eq:Mimp}
+\end{equation}
+System CO$_2$ in ehubx = import CO$_2$ $-$ export CO$_2$ + technology CO$_2$. With Eq.~\eqref{eq:eexp} the export term is zero. Technology (embodied) CO$_2$ is outside the operational scope and stays 0 unless another spec sets it.
+
+\section{Post-processing KPIs}
+\begin{align}
+M^{\mathrm{avoid}}_h &= \sum_{t\in\Tset} 10^{-3} g_{\sigma(t)}\, P^{\mathrm{exp}}_{h,t}\, \Delta t && \text{[kg\,CO$_2$/a], reported separately, not subtracted} \label{eq:avoid}\\
+\bar e_h &= M^{\mathrm{imp}}_h \Big/ \sum_{t} P^{\mathrm{imp}}_{h,t}\Delta t && \text{[kg\,CO$_2$/kWh], import-weighted mean} \label{eq:ebar}
+\end{align}
+Comparing $\bar e_h$ with the annual mean of $e^{\mathrm{imp}}$ shows whether flexibility moved imports into low-carbon hours.
+
+\section{Data handling (public repository)}
+EM's academic terms forbid redistribution. Therefore:
+\begin{itemize}
+\item Committed: fetch script and this spec. API key from the environment variable \texttt{ELECTRICITYMAPS\_API\_KEY}, never in the repository.
+\item Git-ignored: raw response \path{data/raw/grid_co2/} and the generated profile file in the case folders. Reproduction needs an own EM key.
+\item Report and figures cite EM as the source (licence condition).
+\end{itemize}
+
+\section{Sensitivities}
+\begin{itemize}
+\item \textbf{Life-cycle}: \texttt{emissionFactorType=lifecycle}.
+\item \textbf{Flat}: annual mean of $e^{\mathrm{imp}}$ for all $t$. Isolates what the hourly signal adds.
+\item \textbf{Production-based}: \texttt{flowTraced=false}. Shows the effect of counting imports.
+\item \textbf{Year}: 2024 instead of 2025 (hydrology, French nuclear availability and imports vary between years).
+\item \textbf{Year check (before the base run)}: monthly means and hourly spread for Jan--Nov 2024, 2025, 2026 in one plot. 2026 is not complete (data end before 31 Dec), so it is not the base year; if it differs strongly from 2025, add it as a sensitivity.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}
+\item Grid data are 2025, weather is a synthetic 2035 reference year: no correlation between local weather and grid intensity.
+\item Average, not marginal, factors (see Approach).
+\item EM estimates part of the hours; values depend on EM's model and emission factors.
+\end{itemize}
+
+\section{Output to ehubx}
+8760 values $e^{\mathrm{imp}}_t$ [kg/kWh], UTC, in \path{inputs/basic/profiles/import_co2.csv} (\texttt{profile\_key} \texttt{co2}, one column per hub import), referenced by \texttt{profile\_path} in \texttt{imports.yaml}. No \texttt{co2} on exports (default 0). \tocheck{Profile key name to verify on ehubx d436c9b.}
+
+\section{Sources}
+\begin{itemize}
+\item Electricity Maps, API v5 reference, \url{https://app.electricitymaps.com/docs}; emission factors, \url{https://app.electricitymaps.com/docs/concepts/emission-factors}.
+\item Electricity Maps, academic data access, \url{https://help.electricitymaps.com/en/articles/13168512-academic-data-access-and-availability}.
+\item Electricity Maps, about marginal emissions, \url{https://app.electricitymaps.com/docs/guides/about-marginal-emissions}.
+\item GHG Protocol, \emph{Scope 2 Guidance} (2015), \url{https://ghgprotocol.org/sites/default/files/2023-03/Scope\%202\%20Guidance.pdf}.
+\end{itemize}
+
+\end{document}

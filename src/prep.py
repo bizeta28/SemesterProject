@@ -37,7 +37,7 @@ METEOSWISS_METADATA = RAW_METEOSWISS / "Klimaszenarien-Raumklima_Metadata.csv"
 # (nominal 2035); it has no weekdays, so it is simply relabelled to this year.
 # Not a leap year.
 MODEL_YEAR = 2027
-LOCAL_TZ = "Europe/Zurich"  # for plots and reports only
+LOCAL_TZ = "Europe/Zurich"  # plots, reports, tariff windows (spec 03)
 N_HOURS = 8760
 
 # Base case (decided 29 Nov 2026): 2020-2049 climate, RCP8.5, design reference
@@ -933,6 +933,144 @@ def write_hp_source_temperature(
             "tech_id": [hp[2] for hp in heat_pumps],
             "profile_key": ["temp_heat_in"] * n,
             "unit": ["K"] * n,
+        },
+        values,
+    )
+    return values
+
+
+# --------------------------------------------------------------------------- #
+# Electricity import prices (spec 03, docs/formulation/03_electricity_prices)  #
+# --------------------------------------------------------------------------- #
+RAW_TARIFFS = RAW / "tariffs"
+C_NZ_RP_KWH = 2.30  # federal grid surcharge c^NZ [Rp/kWh], 2027, all operators
+COP_REF = 3.0  # COP^ref for the consumption estimate, Eq. Eest [-], assumption; no sensitivity
+
+# Grid operator o(h) of each hub (spec 03, Sets). S2 Lugano = Sorengo, same
+# operator and tariffs as Lugano. S3 Lausanne = EPFL, Ecublens = SIE, not SiL.
+OPERATOR_OF = {
+    (scenario, site): {"Zurich": "ewz", "Lugano": "AIL", "Lausanne": "SiL"}[site]
+    for scenario in ("S1", "S2", "S3")
+    for site in ("Zurich", "Lugano", "Lausanne")
+}
+OPERATOR_OF[("S3", "Lausanne")] = "SIE"
+
+_WEEKDAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
+
+
+def load_tariffs() -> pd.DataFrame:
+    """Table 2 of spec 03: one row per (operator, tariff), prices excl. VAT."""
+    return pd.read_csv(RAW_TARIFFS / "tariffs_2027.csv").set_index(["operator", "tariff"])
+
+
+def tariff(operator: str, name: str) -> pd.Series:
+    """Parameters of tariff k of operator o (one row of Table 2)."""
+    return load_tariffs().loc[(operator, name)]
+
+
+def assign_tariff(operator: str, E_hat_MWh: float, P_hat_kW: float) -> str:
+    """Default low-voltage tariff k(h) of a hub, Eq. assign.
+
+    Only rows with ``default = 1`` and voltage 7 qualify (decided 7 Dec 2026:
+    opt-in and medium-voltage tariffs are sensitivities). Energy range
+    E_min < E_hat <= E_max; peak range P_min <= P_hat < P_max (SiL: PRO n with
+    the largest n <= P_hat). Blank bounds are open.
+    """
+    t = load_tariffs().loc[operator]
+    t = t[(t["default"] == 1) & (t["voltage"] == 7)]
+    ok = (
+        (t["E_min_MWh"].isna() | (E_hat_MWh > t["E_min_MWh"]))
+        & (t["E_max_MWh"].isna() | (E_hat_MWh <= t["E_max_MWh"]))
+        & (t["P_min_kW"].isna() | (P_hat_kW >= t["P_min_kW"]))
+        & (t["P_max_kW"].isna() | (P_hat_kW < t["P_max_kW"]))
+    )
+    if ok.sum() != 1:
+        raise ValueError(
+            f"{operator}: {ok.sum()} default LV tariffs for E_hat = {E_hat_MWh:.0f} MWh/a, "
+            f"P_hat = {P_hat_kW:.0f} kW (Table 2 covers only the classes of the cases)"
+        )
+    return t.index[ok][0]
+
+
+def estimated_import(
+    scenario: str, site: str, P_dc_kW: pd.Series | float = 0.0
+) -> tuple[float, float]:
+    """Estimated annual consumption E_hat [MWh/a] and peak P_hat [kW], Eq. Eest.
+
+    Building non-IT demand (spec 02) + data-centre demand + space heating
+    (spec 01) / COP_ref. ``P_dc_kW``: data-centre demand on the model axis
+    (spec to follow); 0 gives the building-only lower bound.
+    """
+    P_el = electricity_demand(scenario)[0]["P_el_kW"].to_numpy()
+    Q_H = simulate_heat_demand(scenario, SITE_STATIONS[site])[0]["Q_H_kW"].to_numpy()
+    P = P_el + np.asarray(P_dc_kW, dtype=float) + Q_H / COP_REF
+    return float(P.sum() * DT_H / 1e3), float(P.max())
+
+
+def ht_indicator(operator: str, name: str) -> np.ndarray:
+    """delta^HT_t, Eq. delta: 1 in the HT window (local time), else 0.
+
+    tau(t) = local time of model hour t (UTC axis converted to Europe/Zurich,
+    so the window moves by one UTC hour at the DST changes). Public holidays
+    are normal days (spec 03).
+    """
+    k = tariff(operator, name)
+    local = model_time_index().tz_convert(LOCAL_TZ)
+    if k["ht_days"] == "none":  # single-rate tariff (AIL PMI Plus)
+        return np.zeros(N_HOURS)
+    first, last = (_WEEKDAYS[d] for d in k["ht_days"].split("-"))
+    in_days = (local.weekday >= first) & (local.weekday <= last)
+    in_hours = (local.hour >= k["ht_start_h"]) & (local.hour < k["ht_end_h"])
+    return (in_days & in_hours).astype(float)
+
+
+def electricity_price(operator: str, name: str, structure: str = "tou") -> pd.Series:
+    """Hourly import price c_t [CHF/kWh] of tariff k, index t = 1..8760 (UTC).
+
+    structure = "tou": Eq. price (baseline).
+    structure = "flat": ElCom 2027 C4 total of the operator for all t
+    (spec 03 "Flat price" sensitivity; C4 = the category of the ElCom check).
+    """
+    if structure == "flat":
+        elcom = pd.read_csv(RAW_TARIFFS / "elcom_2027_c4.csv").set_index("operator")
+        c = np.full(N_HOURS, elcom.loc[operator, "total_Rp_kWh"])
+    elif structure == "tou":
+        k = tariff(operator, name)
+        d = ht_indicator(operator, name)
+        c = (
+            d * (k["c_en_HT_Rp_kWh"] + k["c_gr_HT_Rp_kWh"])
+            + (1 - d) * (k["c_en_NT_Rp_kWh"] + k["c_gr_NT_Rp_kWh"])
+            # AIL: c_sys 1.50 = 0.55 Swissgrid + 0.95 calibration to ElCom
+            # (assumption, decided 7 Dec 2026; replace if AIL publishes the breakdown)
+            + k["c_sys_Rp_kWh"]
+            + k["c_lev_Rp_kWh"]
+            + C_NZ_RP_KWH
+        )
+    else:
+        raise ValueError(f"unknown price structure {structure!r}")
+    return pd.Series(np.round(c * 1e-2, 6), index=pd.RangeIndex(1, N_HOURS + 1, name="t"))
+
+
+def write_import_prices(
+    path: Path, imports: list[tuple[str, str, str, str, str]], structure: str = "tou"
+) -> pd.DataFrame:
+    """Write the ehubx import-price profile file (spec 03, "Output to ehubx").
+
+    ``imports`` lists (stage_id, hub_id, ec_id, operator, tariff). The import
+    in imports.yaml points to this file with ``profile_path``.
+    """
+    values = pd.DataFrame(
+        {(s, h, e): electricity_price(o, k, structure) for s, h, e, o, k in imports}
+    )
+    n = len(imports)
+    _write_ehubx_csv(
+        path,
+        {
+            "stage_id": [i[0] for i in imports],
+            "hub_id": [i[1] for i in imports],
+            "ec_id": [i[2] for i in imports],
+            "profile_key": ["price"] * n,
+            "unit": ["CHF/kWh"] * n,
         },
         values,
     )

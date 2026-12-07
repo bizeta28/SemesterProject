@@ -1,0 +1,186 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\newcommand{\tocheck}[1]{{\color{red}#1}}
+\usepackage{graphicx}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Hset}{\mathcal{H}}
+\newcommand{\Oset}{\mathcal{O}}
+\newcommand{\Kset}{\mathcal{K}}
+\newcommand{\Mset}{\mathcal{M}}
+
+\title{Electricity Import Prices:\\ Model Formulation}
+\author{Semester Project, Empa UESL}
+\date{Draft, 7 December 2026\\[2pt] {\color{red}\small Red: not yet verified.}}
+
+\begin{document}
+\maketitle
+
+\section{Approach}
+\begin{itemize}
+\item Each hub pays the regulated 2027 tariff of its grid operator, energy included. Hubs with $\ge 100$\,MWh/a could buy energy on the free market (StromVV Art.~11); their contracts are confidential, so the regulated energy price is a proxy (assumption). Same basis in all scenarios, so results differ by workload, not tariff.
+\item Per-kWh part (time of use, HT/NT) $\rightarrow$ hourly import price for ehubx. Demand charge and fixed fees $\rightarrow$ post-processing.
+\item Scope: import price only. The export (PV feed-in) price is a separate spec.
+\item Prices excl.\ VAT. Rp/kWh in tables, CHF/kWh in the model. $\Delta t = 1$\,h.
+\end{itemize}
+
+\section{Sets}
+\begin{align*}
+\Tset &= \{1,\dots,8760\} &&\text{hours; } t=1 \text{ is 1 Jan 2027 00:00 UTC}\\
+\Hset &= \{1,\dots,9\} &&\text{hubs (3 scenarios} \times \text{3 sites)}\\
+\Oset &= \{\text{ewz},\text{AIL},\text{SiL},\text{SIE}\} &&\text{grid operators}\\
+\Kset_o & &&\text{tariffs of operator } o \text{ (Table~\ref{tab:tariffs})}\\
+\Mset &= \{1,\dots,12\} &&\text{months; } \Tset_m \text{ = hours of month } m
+\end{align*}
+$\tau(t)$: hour $t$ in local time (Europe/Zurich, with DST). Tariff windows refer to $\tau(t)$.
+
+\begin{table}[h]\centering
+\caption{Grid operator per hub (ElCom 2027, LINDAS).}\label{tab:operators}
+\begin{tabular}{llll}
+\toprule
+Site & S1 SME office & S2 clinic & S3 research node\\
+\midrule
+Zurich & ewz (Zürich 261) & ewz & ewz (ETH)\\
+Lugano & AIL (Lugano 5192) & AIL (Sorengo 5225) & AIL (USI/IDSIA)\\
+Lausanne & SiL (Lausanne 5586) & SiL & SIE SA (EPFL, Ecublens 5635)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Parameters}
+\begin{table}[h]\centering\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{>{$}l<{$} l l}
+\toprule
+\text{Symbol} & Description & Unit\\
+\midrule
+\underline{E}_k,\ \overline{E}_k & Annual consumption range of tariff $k$ & MWh/a\\
+v_k & Voltage level (7 low, 5 medium) & --\\
+\mathcal{D}_k,\ [a_k, b_k) & HT weekdays and clock hours (local) & --, h\\
+c^{\mathrm{en,HT}}_k,\ c^{\mathrm{en,NT}}_k & Energy price & Rp/kWh\\
+c^{\mathrm{gr,HT}}_k,\ c^{\mathrm{gr,NT}}_k & Grid usage price & Rp/kWh\\
+c^{\mathrm{sys}}_k & Swissgrid items, if listed separately & Rp/kWh\\
+c^{\mathrm{lev}}_k & Cantonal and municipal levies & Rp/kWh\\
+c^{\mathrm{NZ}} & Federal grid surcharge, 2.30 & Rp/kWh\\
+p^{\mathrm{dem}}_k & Demand charge on the monthly peak (grid + energy part) & CHF/(kW\,month)\\
+\mathcal{D}^{\mathrm{dem}}_k & Hours in which the peak counts (HT or all) & --\\
+F_k & Fixed fees: base price + metering & CHF/month\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Tariffs 2027, excl.\ VAT, Rp/kWh unless stated. s = included in grid usage. Bold = baseline candidates.}\label{tab:tariffs}
+\resizebox{\textwidth}{!}{\begin{tabular}{l l l l c c c c c c c}
+\toprule
+$o$ & $k$ & Applies to & HT window & $c^{\mathrm{en}}$ HT/NT & $c^{\mathrm{gr}}$ HT/NT & $c^{\mathrm{sys}}$ & $c^{\mathrm{lev}}$ & $p^{\mathrm{dem}}$ & $\mathcal{D}^{\mathrm{dem}}$ & $F$ \\
+\midrule
+ewz & NNA & $\le 60$\,MWh, LV & Mo--Sa 6--22 & 9.30 / 4.90 & 12.60 / 6.30 & 0.55 & 1.30 & -- & -- & 7.60\\
+ewz & \textbf{NNB} & $> 60$\,MWh, LV & Mo--Sa 6--22 & 9.30 / 4.90 & 6.62 / 3.32 & 0.55 & 1.30 & 13 & HT & 7.60\\
+ewz & NNC & MV & Mo--Sa 6--22 & 9.30 / 4.90 & 2.84 / 1.42 & 0.55 & 1.30 & 13 & HT & 58.50\\
+AIL & PMI Plus & 50--100\,MWh, LV & flat & 9.75 & 6.80 & 1.50$^\dagger$ & 2.22 & 3.00 & all & 46.25\\
+AIL & \textbf{Std.\ grid7} & $\ge 100$\,MWh, LV & daily 6--22 & 10.15 / 9.05 & 7.00 / 4.30 & 1.50$^\dagger$ & 2.22 & 5.10 & all & 169\\
+AIL & Std.\ grid5 & $\ge 100$\,MWh, MV & daily 6--22 & 10.15 / 9.05 & 6.05 / 3.80 & 1.50$^\dagger$ & 2.22 & 3.25 & all & 255\\
+SiL & \textbf{PRO 30} & peak $< 400$\,kW, LV & Mo--Fr 8--22 & 8.98 / 6.65 & 6.28 / 3.93 & 0.55 & 4.924 & 15.31 + 2.99 & all & 27.00\\
+SiL & PRO 400 & peak 400--600\,kW, LV & Mo--Fr 8--22 & 8.98 / 6.65 & 6.18 / 3.86 & 0.55 & 4.924 & 15.23 + 2.99 & all & 27.00\\
+SiL & PRO MT & MV & Mo--Fr 8--22 & 8.98 / 6.65 & 2.89 / 1.81 & 0.55 & 4.924 & 8.14 + 2.99 & all & 60.00\\
+SIE & \textbf{Top} & $> 50$\,MWh, LV & Mo--Fr 17--22 & 18.50 / 12.33 & 8.10 / 5.59 & s & 1.874 & 11.78 & all & 44\\
+SIE & Direct & $\ge 1.4$\,GWh, $> 300$\,kW, LV & Mo--Fr 17--22 & 18.50 / 12.33 & 6.84 / 4.74 & s & 1.874 & 9.61 & all & 94\\
+SIE & Master & $\ge 1.4$\,GWh, $> 300$\,kW, MV & Mo--Fr 17--22 & 18.50 / 12.33 & 4.63 / 3.27 & s & 1.874 & 8.70 & all & 159\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Sources and interpretation.}\label{tab:sources}
+\begin{tabular}{l >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{7.0cm}}
+\toprule
+$o$ & Source (2027) & Product & Notes \\
+\midrule
+ewz & Stromtarife 2027 (PDF); JSON agrees & ewz.natur & Peak = highest 15-min value per month in HT.\\
+AIL & JSON & Consumo standard & Levies 2.22 from ElCom (= AIL letter: H4 levies 4.52 $-$ 2.30); the JSON lists only 1.20. Grid: see $\dagger$.\\
+SiL & Tarifs 2027 (PDF p.~4); JSON agrees & nativa & PRO $n$: minimum billed power $n$\,kW/month (footnote 1). Demand charge per month on grid (15.31) and energy (2.99); JSON's ``per year'' label is wrong. Levies 4.924 (= ElCom).\\
+SIE & JSON & Nature & Levies: Ecublens 1.25 + VD 0.624 (file's 2.924 includes the federal 2.30).\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent $^\dagger$AIL: $c^{\mathrm{sys}} = 0.55$ (Swissgrid, assumed billed separately as at ewz/SiL) $+ 0.95$ unexplained grid item. Assumption (decided 7 Dec 2026): the gap to ElCom's declared grid price (Section~\ref{sec:check}) is a flat per-kWh charge. AIL publishes no business tariff sheet with the breakdown.
+
+\noindent\textbf{Not modelled:} reactive power (no kVar in the model); SiL minimum monthly bills; SIE Master $+1.5\,\%$ for LV metering.
+
+\section{Tariff assignment}\label{sec:assign}
+Annual consumption is an optimisation result, so the tariff is assigned from an estimate:
+\begin{align}
+\hat E_h &= 10^{-3}\sum_{t\in\Tset}\Big(P^{\mathrm{el}}_{b(h),t} + P^{\mathrm{DC}}_{h,t} + \dot Q^{\mathrm{H}}_{b(h),t}/\mathrm{COP}^{\mathrm{ref}}\Big)\Delta t && \text{[MWh/a]} \label{eq:Eest}\\
+k(h) &= \text{default } k\in\Kset_{o(h)} \text{ with } v_k = 7,\ \underline{E}_k < \hat E_h \le \overline{E}_k \label{eq:assign}
+\end{align}
+$P^{\mathrm{el}}$: non-IT building demand (spec~02); $P^{\mathrm{DC}}$: data-centre demand (spec to follow); $\dot Q^{\mathrm{H}}$: space heating (spec~01); $\mathrm{COP}^{\mathrm{ref}} = 3$ (assumption).
+\begin{itemize}
+\item \textbf{Check after the run:} if the optimised import $E^{\mathrm{imp}}_h$ falls outside the range of $k(h)$, reassign and run once more.
+\item \textbf{SiL:} by estimated peak $\hat P_h$ instead: PRO $n$ with the largest $n \le \hat P_h$. S1 and S2 Lausanne are below 400\,kW $\rightarrow$ PRO 30.
+\item \textbf{Default, low voltage (decided 7 Dec 2026):} opt-in products (SIE Direct) and medium-voltage tariffs are not assigned. Reasons: MV needs an own transformer (not modelled); ElCom's reference for this size (C4) is LV; the real connection of the buildings is unknown. Conservative (higher grid prices).
+\end{itemize}
+
+\section{Hourly import price}
+\begin{align}
+\delta^{\mathrm{HT}}_{h,t} &= \begin{cases}1 & \text{weekday}(\tau(t))\in\mathcal{D}_k,\ a_k \le \text{hour}(\tau(t)) < b_k\\ 0 & \text{otherwise}\end{cases} \label{eq:delta}\\
+c_{h,t} &= 10^{-2}\Big[\delta^{\mathrm{HT}}_{h,t}\big(c^{\mathrm{en,HT}}_k + c^{\mathrm{gr,HT}}_k\big) + \big(1-\delta^{\mathrm{HT}}_{h,t}\big)\big(c^{\mathrm{en,NT}}_k + c^{\mathrm{gr,NT}}_k\big) + c^{\mathrm{sys}}_k + c^{\mathrm{lev}}_k + c^{\mathrm{NZ}}\Big] && \text{[CHF/kWh]} \label{eq:price}
+\end{align}
+with $k = k(h)$. Public holidays are normal days. Calendar 2027, as \texttt{model\_time\_index()}.
+
+\section{Post-processing costs}\label{sec:post}
+\begin{align}
+C^{\mathrm{dem}}_h &= \sum_{m\in\Mset} p^{\mathrm{dem}}_{k}\ \max_{t\in\Tset_m\cap\mathcal{D}^{\mathrm{dem}}_k} P^{\mathrm{imp}}_{h,t} && \text{[CHF/a]} \label{eq:dem}\\
+C^{\mathrm{el}}_h &= \sum_{t\in\Tset} c_{h,t}\,P^{\mathrm{imp}}_{h,t}\,\Delta t + C^{\mathrm{dem}}_h + 12\,F_k && \text{[CHF/a]} \label{eq:Cel}
+\end{align}
+Limitations: the optimiser does not see $C^{\mathrm{dem}}$, so peak shaving is not valued; hourly means understate 15-min peaks. Adding Eq.~\eqref{eq:dem} to the objective is a possible extension.
+
+\section{Check against ElCom}\label{sec:check}
+ElCom publishes one annual mean per operator and category (C4: $E^{\mathrm{C}} = 500$\,MWh/a, $P^{\mathrm{C}} = 150$\,kW). With $d = 12\cdot 10^{2} P^{\mathrm{C}}/(10^{3}E^{\mathrm{C}}) = 0.36$, the HT share $\alpha$ from the energy column must reproduce the grid column:
+\begin{align}
+\alpha &= \frac{c^{\mathrm{en,ElCom}} - d\,p^{\mathrm{dem,en}}_k - c^{\mathrm{en,NT}}_k}{c^{\mathrm{en,HT}}_k - c^{\mathrm{en,NT}}_k} \label{eq:alpha}\\
+c^{\mathrm{gr,ElCom}} &\overset{!}{\approx} \alpha\,c^{\mathrm{gr,HT}}_k + (1-\alpha)\,c^{\mathrm{gr,NT}}_k + c^{\mathrm{sys}}_k + d\,p^{\mathrm{dem,gr}}_k + \text{base price per kWh} && \text{[Rp/kWh]} \label{eq:check}
+\end{align}
+Tolerance 0.3\,Rp/kWh.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{l l c c c c l}
+\toprule
+Tariff & ElCom C4 (en / gr) & $\alpha$ & Predicted gr & ElCom gr & Levies & Result\\
+\midrule
+ewz NNB & Zürich 8.152 / 10.989 & 0.74 & 10.99 & 10.989 & 1.30 & match\\
+SIE Top & Ecublens 12.935 / 10.149 & 0.10 & 10.15 & 10.149 & 1.874 & match\\
+SiL PRO 30 & Lausanne 9.134 / 11.411 & 0.60 & 11.41 & 11.411 & 4.924 & match\\
+AIL grid7 & Lugano 9.669 / 9.526 & 0.56 & 8.03 + 1.50$^\dagger$ & 9.526 & 2.22 & calibrated\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Sensitivities}\label{sec:sens}
+\begin{itemize}
+\item \textbf{Flat price:} ElCom 2027 total for all $t$. Shows what time-of-use adds to the value of flexibility.
+\item \textbf{Spot energy:} $c^{\mathrm{en}}$ = hourly Swiss day-ahead price of a past year; grid and levies unchanged. Upper bound of price-driven shifting.
+\item \textbf{Tariff product:} qualifying hubs on opt-in or MV tariffs (``campus'' view). S3 Ecublens, grid + demand + fixed: Top $\approx$ 204, Direct $\approx$ 171, Master $\approx$ 134\,kCHF/a.
+\end{itemize}
+
+\section{Output to ehubx}
+Per hub 8760 values $c_{h,t}$ [CHF/kWh], UTC, in \path{inputs/basic/profiles/import_prices.csv} (\texttt{profile\_key} \texttt{price}), referenced by \texttt{profile\_path} in \texttt{imports.yaml}. $C^{\mathrm{dem}}_h$ and $C^{\mathrm{el}}_h$ in the KPI script.
+
+\section{Sources}
+\begin{itemize}
+\item ElCom, tariffs 2027, LINDAS \url{https://energy.ld.admin.ch/elcom/electricityprice} (queried 4 Dec 2026); \emph{Wegleitung Tarifdeklaration 2027}.
+\item ewz, \emph{Stromtarife 2027}, \url{https://www.ewz.ch/dam/ewz/meinewz/Dokumentencenter/2027/uebersicht-tarife-ewz-2027.pdf}.
+\item AIL, tariffs 2027 (JSON), \url{https://api-ail.prod01.apimanagement.eu20.hana.ondemand.com/prd/tariffs_2027}; \emph{Comunicazione delle modifiche tariffarie 2027}.
+\item SiL, \emph{Tarifs \'electricit\'e particuliers et professionnels 2027}, \url{https://www.lausanne.ch/dam/jcr:1fb8b4b1-cc5c-4ea5-ad94-ec3c978dd9dc/tarifs-electricite-particuliers-et-professionnels-2027.pdf}; \emph{Modification des tarifs 2027}; JSON.
+\item SIE SA, tariffs 2027 (JSON), \url{https://www.sie.ch/media/document/0/20260817-tariffs-sie-2027.json}.
+\item StromVV Art.~11 (market access $\ge 100$\,MWh/a).
+\end{itemize}
+
+\end{document}

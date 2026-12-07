@@ -13,7 +13,7 @@ python src/fetch_grid_co2.py --years 2024 2026    # year check / sensitivity
 
 | File | Content |
 |---|---|
-| `em_CH_<year>_<direct\|lifecycle>_<flowtraced\|production>.csv` | `datetime_utc` (start of hour, UTC), `g_co2_kWh` [g CO2/kWh], `is_estimated`, `estimation_method` |
+| `em_CH_<year>_<direct\|lifecycle>_<flowtraced\|production>.csv` | `datetime_utc` (start of hour, UTC), `g_co2_kWh` [g CO2/kWh], `is_estimated`, `estimation_method`, `is_resampled` |
 
 Base case: 2025, `emissionFactorType=direct` (operational), `flowTraced=true`
 (consumption mix incl. imports). Source to cite in any figure or report:

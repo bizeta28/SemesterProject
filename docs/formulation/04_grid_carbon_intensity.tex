@@ -53,8 +53,8 @@ e^{\mathrm{exp}}_{t} & Export emission factor (= 0) & kg\,CO$_2$/kWh\\
 \end{table}
 
 \section{Data request}
-\texttt{GET /v5/carbon-intensity/past-range}, else \texttt{/v4/...} \tocheck{(v5 path not documented; the script uses the first one the API knows)} with
-\texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, start 2025-01-01T00:00Z, end 2026-01-01T00:00Z. Fetched in 10-day chunks \tocheck{(maximum range per request not documented)}. Timestamps in UTC = start of hour.
+\texttt{GET /v5/carbon-intensity/actuals/range} (fallback \texttt{/v4/carbon-intensity/past-range}) with
+\texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, start 2025-01-01T00:00Z, end 2026-01-01T00:00Z. Fetched in 10-day chunks (maximum for hourly data). \texttt{resamplingMethod} left at default (FFILL); resampled hours are counted. Timestamps in UTC = start of hour.
 
 \section{Calendar mapping 2025 $\rightarrow$ 2027}
 Grid intensity has a weekly pattern (demand, imports). 1 Jan 2025 is a Wednesday, 1 Jan 2027 a Friday. Each model hour takes the 2025 hour with the same weekday, i.e.\ shifted by 48\,h, wrapping at the end:

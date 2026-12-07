@@ -12,7 +12,7 @@ Needs your own API key in the environment variable ELECTRICITYMAPS_API_KEY
 
 Writes data/raw/grid_co2/em_CH_<year>_<factor>_<flowtraced|production>.csv
 with columns datetime_utc (start of hour), g_co2_kWh, is_estimated,
-estimation_method. These files are git-ignored: the Electricity Maps terms
+estimation_method, is_resampled. These files are git-ignored: the Electricity Maps terms
 forbid redistribution, and this repository is public.
 """
 
@@ -33,14 +33,13 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "data" / "raw" / "grid_co2"
 
-# Endpoint (spec 04): carbon intensity, past range. The exact v5 path is not
-# documented on the pages read (7 Dec 2026): "/v5/carbon-intensity/actuals/
-# past-range" returned 404 "Unknown endpoint". The script tries these paths in
-# order and uses the first one the API knows; it prints which one.
+# Endpoint (spec 04): carbon intensity, time range. v5 path from the API
+# playground (7 Dec 2026). v4 = fallback (older API, field "carbonIntensity").
+# The script uses the first path the API knows and prints which one.
 BASE_URL = "https://api.electricitymaps.com"
 PATHS = [
-    "/v5/carbon-intensity/past-range",
-    "/v4/carbon-intensity/past-range",  # in the API reference (v4)
+    "/v5/carbon-intensity/actuals/range",
+    "/v4/carbon-intensity/past-range",
 ]
 PATH = PATHS[0]
 ZONE = "CH"
@@ -125,6 +124,8 @@ def fetch_year(year: int, key: str, factor: str = "direct", flow_traced: bool = 
                 "g_co2_kWh": d.get("carbonIntensity", d.get("value")),
                 "is_estimated": bool(d.get("isEstimated", False)),
                 "estimation_method": d.get("estimationMethod") or "",
+                # v5: True if EM filled the hour by resampling (default FFILL)
+                "is_resampled": bool(d.get("isResampled", False)),
             })
         print(f"  {t0:%Y-%m-%d} .. {t1:%Y-%m-%d}: {len(rows)} hours so far")
         t0 = t1
@@ -166,7 +167,8 @@ def main() -> None:
         df.to_csv(path, index=False, date_format="%Y-%m-%dT%H:%MZ")
         print(f"  -> {path.relative_to(REPO_ROOT)}: {len(df)} h, "
               f"{df.is_estimated.mean():.1%} estimated, "
-              f"mean {df.g_co2_kWh.mean():.0f} g/kWh, {df.g_co2_kWh.isna().sum()} h without value")
+              f"mean {df.g_co2_kWh.mean():.0f} g/kWh, {df.g_co2_kWh.isna().sum()} h without value, "
+              f"{df.is_resampled.sum()} h resampled")
         print("  estimation methods (share of hours):")
         print(df.estimation_method.replace("", "measured").value_counts(normalize=True)
               .round(3).to_string() + "\n")

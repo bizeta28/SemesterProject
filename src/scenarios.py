@@ -28,6 +28,13 @@ do not exist in the ehubx version pinned in the README (d436c9b), so do not
 rely on them without checking the source first.
 """
 
+# TODO (decided 7 Dec 2026, spec 03 "Tariff product" sensitivity): add a
+# scenario that puts S3 on the medium-voltage tariff of its operator
+# (SIE Master, ewz NNC, AIL grid5), demand charge as is. Baseline is the
+# operator's default low-voltage tariff for a stand-alone building; this
+# sensitivity is the "campus customer" view. Implement once spec 03 is
+# approved and the price setter exists.
+
 from __future__ import annotations
 
 from typing import Callable, TypedDict

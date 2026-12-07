@@ -62,6 +62,9 @@ PLOT_HEAT_DURATION = True  # load duration curve of hourly space heating
 PLOT_HEAT_CARPET = True  # carpet plot: day of year x hour of day, space heating
 # The building model of all other heat figures is the switch prep.HEAT_MODEL ("1R1C" or "5R1C").
 PLOT_ELEC_WEEK = True  # non-IT electricity, one winter week, appliances + lighting stacked
+PLOT_PRICE_COMPONENTS = True  # spec 03: per-kWh import price split into components, HT vs NT
+PLOT_PRICE_WEEK = True  # spec 03: hourly import price over one week, local time
+PLOT_DEMAND_CHARGE = True  # spec 03: demand charge on the monthly peak, S1 Zurich estimate
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -873,6 +876,157 @@ def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) 
     _finish(fig, out, "electricity_week", _elec_footnote(), top=0.95)
 
 
+
+# =====================================================================
+# FIGURES — Electricity import prices (spec 03)
+# =====================================================================
+# Baseline tariffs (Eq. assign). Tariffs are scenario-independent inputs, so
+# they use the violet site ramp; SIE Top (Ecublens, S3) is dashed Lausanne.
+PRICE_TARIFFS = [
+    ("ewz", "NNB", "Zurich", "-"),
+    ("AIL", "Std grid7", "Lugano", "-"),
+    ("SiL", "PRO 30", "Lausanne", "-"),
+    ("SIE", "Top", "Lausanne", "--"),
+]
+PRICE_PLACE = {"ewz": "Zurich", "AIL": "Lugano", "SiL": "Lausanne", "SIE": "Ecublens"}
+
+
+def _price_footnote() -> str:
+    return (
+        "Source: operators' 2027 tariffs (data/raw/tariffs/), excl. VAT; spec 03. "
+        "AIL Swissgrid item incl. 0.95 Rp/kWh calibration to ElCom.\n"
+        "Shown in local time (Europe/Zurich)."
+    )
+
+
+def _tariff_label(operator: str, name: str) -> str:
+    return f"{operator} {name} ({PRICE_PLACE[operator]})"
+
+
+def plot_price_components(out: Path) -> None:
+    """Per-kWh import price of each baseline tariff, HT and NT, split into the
+    terms of Eq. price [Rp/kWh]."""
+    parts = [  # (label, HT column, NT column)
+        ("energy", "c_en_HT_Rp_kWh", "c_en_NT_Rp_kWh"),
+        ("grid usage", "c_gr_HT_Rp_kWh", "c_gr_NT_Rp_kWh"),
+        ("Swissgrid items", "c_sys_Rp_kWh", "c_sys_Rp_kWh"),
+        ("levies (canton, commune)", "c_lev_Rp_kWh", "c_lev_Rp_kWh"),
+        ("federal surcharge", None, None),
+    ]
+    violet = ec.ANCHOR["violet"]
+    colors = [ec.with_lightness(violet, L) for L in (0.30, 0.45, 0.60, 0.75, 0.90)]
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    x, ticks, labels = 0.0, [], []
+    for operator, name, _, _ in PRICE_TARIFFS:
+        k = prep.tariff(operator, name)
+        for i, rate in enumerate(("HT", "NT")):
+            bottom = 0.0
+            for (lab, col_ht, col_nt), c in zip(parts, colors):
+                v = prep.C_NZ_RP_KWH if col_ht is None else k[(col_ht, col_nt)[i]]
+                ax.bar(x, v, bottom=bottom, color=c, width=0.8, edgecolor="white",
+                       linewidth=0.5, zorder=2, label=lab if x == 0 else None)
+                bottom += v
+            ax.text(x, bottom + 0.3, f"{bottom:.1f}", ha="center", fontsize=8)
+            ticks.append(x)
+            labels.append(rate)
+            x += 1
+        ax.text(x - 1.5, -0.12, _tariff_label(operator, name), ha="center", va="top",
+                fontsize=8, transform=ax.get_xaxis_transform())
+        x += 0.8
+    ax.set_xticks(ticks, labels)
+    ax.set_ylabel("Import price [Rp/kWh]")
+    ax.set_ylim(0, 40)
+    ax.set_title("Per-kWh import price by component (Eq. price); demand charge and "
+                 "fixed fees billed separately", loc="left")
+    fig.legend(*ax.get_legend_handles_labels(), loc="upper center", ncol=5, frameon=False,
+               bbox_to_anchor=(0.5, 0.995))
+    _fmt_ax(ax)
+    _finish(fig, out, "price_components", _price_footnote(), top=0.93)
+
+
+def plot_price_week(out: Path, month: int = 1, day: int = 11) -> None:
+    """Hourly import price c_t of each baseline tariff over one week [CHF/kWh]."""
+    local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
+    k0 = _week_start(local, month, day)
+    hours = np.arange(169) / 24  # [days since Monday 00:00], one extra point for the last step
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    for operator, name, site, ls in PRICE_TARIFFS:
+        c = prep.electricity_price(operator, name).to_numpy()[k0:k0 + 168]
+        ax.step(hours, np.append(c, c[-1]), where="post", color=ec.SITE[site], ls=ls,
+                lw=1.8, zorder=2, label=_tariff_label(operator, name))
+    for d in range(1, 7):
+        ax.axvline(d, color=ec.GRID, lw=0.8, zorder=1)
+    ax.set_xticks(np.arange(7) + 0.5, WEEKDAYS)
+    ax.set_xlim(0, 7)
+    ax.set_ylim(0.10, 0.40)
+    ax.set_ylabel("Import price c$_t$ [CHF/kWh]")
+    ax.set_title(f"Week from {local[k0]:%d %b %Y}: steps = HT windows (Eq. delta)",
+                 loc="left")
+    fig.legend(*ax.get_legend_handles_labels(), loc="upper center", ncol=4, frameon=False,
+               bbox_to_anchor=(0.5, 0.995), fontsize=8)
+    _fmt_ax(ax)
+    _finish(fig, out, "price_week", _price_footnote(), top=0.93)
+
+
+def plot_demand_charge(out: Path, scenario: str = "S1", site: str = "Zurich",
+                       month: int = 1) -> None:
+    """Demand charge (Eq. dem) on the estimated import of one hub.
+
+    Load = building non-IT + Q_H / COP_ref (Eq. Eest without data centre).
+    Left: one month, the billed peak marked (ewz: HT hours only).
+    Right: annual cost split (Eq. Cel) for this load.
+    """
+    import kpis
+
+    operator = prep.OPERATOR_OF[(scenario, site)]
+    P_el = prep.electricity_demand(scenario)[0]["P_el_kW"].to_numpy()
+    Q_H = prep.simulate_heat_demand(scenario, prep.SITE_STATIONS[site])[0]["Q_H_kW"].to_numpy()
+    P = P_el + Q_H / prep.COP_REF
+    E_hat, P_hat = P.sum() * prep.DT_H / 1e3, P.max()
+    name = prep.assign_tariff(operator, E_hat, P_hat)
+    k = prep.tariff(operator, name)
+    p_dem = k["p_dem_gr_CHF_kW_month"] + k["p_dem_en_CHF_kW_month"]
+
+    local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
+    counts = np.ones(prep.N_HOURS, bool) if k["dem_hours"] == "all" else \
+        prep.ht_indicator(operator, name) == 1
+    m = (local.month == month) & (local.year == prep.MODEL_YEAR)  # last UTC hour = 1 Jan next year local
+    color = ec.SITE[site]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5),
+                                 gridspec_kw=dict(width_ratios=[2.4, 1]))
+    a1.plot(local[m], P[m], color=color, lw=0.8, zorder=2)
+    i = np.flatnonzero(m & counts)[np.argmax(P[m & counts])]
+    a1.plot(local[i], P[i], "o", color=ec.ANCHOR["red"], zorder=3)
+    a1.annotate(f"billed peak {P[i]:.0f} kW × {p_dem:g} CHF/kW = {p_dem * P[i]:,.0f} CHF",
+                (local[i], P[i]), xytext=(10, 6), textcoords="offset points",
+                fontsize=8, color=ec.ANCHOR["red"])
+    a1.set_ylim(0, P[m].max() * 1.2)
+    a1.set_ylabel("Estimated grid import [kW]")
+    a1.xaxis.set_major_locator(mdates.DayLocator(bymonthday=[1, 8, 15, 22, 29]))
+    a1.xaxis.set_major_formatter(mdates.DateFormatter("%d %b", tz=local.tz))
+    a1.set_title(f"{scenario} {site}, {_tariff_label(operator, name)}: "
+                 f"peak counted in {k['dem_hours']} hours", loc="left", fontsize=9)
+    _fmt_ax(a1)
+
+    cost = kpis.electricity_cost(pd.Series(P), operator, name)
+    bottom = 0.0
+    for key, lab, L in (("energy_CHF", "per kWh (Eq. price)", 0.40),
+                        ("demand_CHF", "demand charge (Eq. dem)", 0.60),
+                        ("fixed_CHF", "fixed fees", 0.85)):
+        v = cost[key] / 1e3
+        a2.bar(0, v, bottom=bottom, width=0.5, color=ec.with_lightness(ec.ANCHOR["violet"], L),
+               zorder=2)
+        a2.text(0.32, bottom + v / 2, f"{lab}: {v:.1f}", va="center", fontsize=8)
+        bottom += v
+    a2.set_xlim(-0.4, 1.8)
+    a2.set_xticks([])
+    a2.set_ylabel("Annual cost C$^{el}$ [kCHF/a]")
+    a2.set_title(f"Total {bottom:.1f} kCHF/a", loc="left", fontsize=9)
+    _fmt_ax(a2)
+    _finish(fig, out, f"demand_charge_{scenario}_{site.lower()}",
+            _price_footnote() + " Load = building non-IT + space heating / COP_ref 3, "
+            "no data centre; hourly peak (billed: 15 min).", top=0.97)
+
 # =====================================================================
 # MAIN
 # =====================================================================
@@ -897,6 +1051,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     heat_folder = variant if prep.HEAT_MODEL == "1R1C" else f"{variant}_{prep.HEAT_MODEL}"
     heat_dir = figure_dir(out, "01_inputs", "heat_demand", heat_folder)
     elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
+    price_dir = figure_dir(out, "01_inputs", "electricity_prices")
     figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
@@ -931,6 +1086,12 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_heat_model_comparison(variant, figure_dir(out, "01_inputs", "heat_demand", variant))
         if PLOT_ELEC_WEEK:
             plot_electricity_week(load_electricity_demand(), elec_dir)
+        if PLOT_PRICE_COMPONENTS:
+            plot_price_components(price_dir)
+        if PLOT_PRICE_WEEK:
+            plot_price_week(price_dir)
+        if PLOT_DEMAND_CHARGE:
+            plot_demand_charge(price_dir)
 
     print("\nAll done.")
 

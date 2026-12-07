@@ -51,6 +51,12 @@ def _no_change(hub: EhubX) -> None:
     """Base scenario: run the inputs exactly as written."""
 
 
+# TODO (decided 7 Dec 2026, spec 03 "Tariff product" sensitivity): add a
+# scenario that puts S3 on the medium-voltage tariff of its operator
+# (SIE Master, ewz NNC, AIL grid5), demand charge as is. Baseline is the
+# operator's default low-voltage tariff for a stand-alone building; this
+# sensitivity is the "campus customer" view. Implement once spec 03 is
+# approved and the price setter exists.
 SCENARIOS: dict[str, Scenario] = {
     "base": {
         "label": "Inputs exactly as written in the case folder",

@@ -1,7 +1,16 @@
 # Changes
 
 One entry per model change or analysis session, newest first:
-date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
+date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spec") · what changed · what was tested · open issues.
+
+## 2026-12-07 · no spec · docs/formulation split into inputs/ and model/
+- **Changed:** specs 01-04 moved to `docs/formulation/inputs/` (input pre-processing); new empty
+  `docs/formulation/model/` for the hub formulation (next spec = 05). One `.tex` + `.pdf` per spec,
+  all PDFs tracked (02 PDF added). `.md` summaries of 01 and 02 removed (content is in the `.tex`).
+  LaTeX build files git-ignored. Path references in `src/` comments, READMEs updated. Entries below
+  keep their old paths as history.
+- **Tested:** `py_compile` of the edited `src/` files (comment/docstring changes only).
+- **Open:** none.
 
 ## 2026-12-07 · docs/formulation/01_building_heat_demand.tex (time zone paragraph) · calendar year 2027
 - **Changed:** `prep.MODEL_YEAR` 2035 -> 2027 (decided by Bea, 7 Dec 2026). The system represents

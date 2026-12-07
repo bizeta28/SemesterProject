@@ -187,7 +187,8 @@ def facade_irradiance(
 
 # --------------------------------------------------------------------------- #
 # Building heat demand: 1R1C simulation (spec 01)                              #
-# docs/formulation/01_building_heat_demand.tex; equation labels in comments.   #
+# docs/formulation/inputs/01_building_heat_demand.tex; equation labels in      #
+# comments.                                                                    #
 # --------------------------------------------------------------------------- #
 RAW = REPO_ROOT / "data" / "raw"
 RAW_CEA = RAW / "cea"
@@ -940,7 +941,8 @@ def write_hp_source_temperature(
 
 
 # --------------------------------------------------------------------------- #
-# Electricity import prices (spec 03, docs/formulation/03_electricity_prices)  #
+# Electricity import prices (spec 03,                                          #
+# docs/formulation/inputs/03_electricity_prices)                               #
 # --------------------------------------------------------------------------- #
 RAW_TARIFFS = RAW / "tariffs"
 C_NZ_RP_KWH = 2.30  # federal grid surcharge c^NZ [Rp/kWh], 2027, all operators
@@ -1079,8 +1081,8 @@ def write_import_prices(
 
 
 # --------------------------------------------------------------------------- #
-# Grid carbon intensity of imports (spec 04, docs/formulation/04_grid_carbon_  #
-# intensity)                                                                   #
+# Grid carbon intensity of imports (spec 04,                                   #
+# docs/formulation/inputs/04_grid_carbon_intensity)                            #
 # --------------------------------------------------------------------------- #
 # Raw files come from src/fetch_grid_co2.py (Electricity Maps API, own key).
 # They are git-ignored: the EM terms forbid redistribution (public repo).

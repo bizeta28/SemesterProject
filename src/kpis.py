@@ -1,6 +1,6 @@
 """KPIs computed from a results folder cases/<case>/results/<timestamp>/.
 
-One function per KPI, each citing its definition (docs/formulation/kpis.md or
+One function per KPI, each citing its definition (docs/formulation/model/kpis.md or
 the spec named in the docstring). Functions never re-run or modify the model.
 """
 

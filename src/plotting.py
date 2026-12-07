@@ -380,7 +380,7 @@ WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 def _heat_footnote(variant: str, per_m2: bool = True) -> str:
     """Model and base case, printed under every heat-demand figure."""
     return (
-        f"{prep.HEAT_MODEL} model, spec docs/formulation/01_building_heat_demand (src/prep.py). Base case: "
+        f"{prep.HEAT_MODEL} model, spec docs/formulation/inputs/01_building_heat_demand (src/prep.py). Base case: "
         f"weather {variant}, envelope {prep.BASE_PERIOD}, design-load power limits, "
         "heat recovery 0.\n"
         + ("Per m² energy reference area (ERA). " if per_m2 else "Per building [kW]. ")
@@ -835,7 +835,7 @@ def plot_heat_sensitivity(variant: str, out: Path, site: str = "Zurich") -> None
 def _elec_footnote() -> str:
     """Model and base case, printed under every electricity figure."""
     return (
-        "Appliances + lighting, spec docs/formulation/02_building_electricity_demand (src/prep.py). "
+        "Appliances + lighting, spec docs/formulation/inputs/02_building_electricity_demand (src/prep.py). "
         "CEA (SIA 2024) peak powers and schedules incl. monthly multiplier;\n"
         "no daylight dependence, no fans, no process loads. Same at all three sites. "
         "Shown in local time (Europe/Zurich)."

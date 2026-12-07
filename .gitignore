@@ -23,3 +23,11 @@ data/raw/gwr/*/
 # Raw downloads and the generated ehubx CO2 profile stay local.
 data/raw/grid_co2/*.csv
 cases/*/inputs/basic/profiles/import_co2*.csv
+
+# LaTeX build files (spec PDFs themselves are tracked)
+docs/formulation/**/*.aux
+docs/formulation/**/*.fdb_latexmk
+docs/formulation/**/*.fls
+docs/formulation/**/*.out
+docs/formulation/**/*.synctex.gz
+docs/formulation/**/*.toc

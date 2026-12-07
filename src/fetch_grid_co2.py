@@ -1,6 +1,6 @@
 """Download the hourly grid carbon intensity of Switzerland from Electricity Maps.
 
-Spec 04 (docs/formulation/04_grid_carbon_intensity.tex), "Data request".
+Spec 04 (docs/formulation/inputs/04_grid_carbon_intensity.tex), "Data request".
 
     python src/fetch_grid_co2.py                     # base: 2025, direct, flow-traced
     python src/fetch_grid_co2.py --years 2024 2025 2026

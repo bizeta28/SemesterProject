@@ -1,0 +1,5 @@
+site,municipality,bfs_nr,operator,energy_Rp_kWh,gridusage_Rp_kWh,charge_Rp_kWh,aidfee_Rp_kWh,total_Rp_kWh
+Zurich,Zürich,261,ewz,8.152,10.989,1.30,2.30,22.76
+Lugano,Lugano,5192,AIL,9.669,9.526,2.22,2.30,23.75
+Lausanne,Lausanne,5586,SiL,9.134,11.411,4.924,2.30,27.83
+Ecublens,Ecublens,5635,SIE,12.935,10.149,1.874,2.30,27.29

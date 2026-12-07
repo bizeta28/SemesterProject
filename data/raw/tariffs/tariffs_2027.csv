@@ -1,0 +1,13 @@
+operator,tariff,voltage,default,E_min_MWh,E_max_MWh,P_min_kW,P_max_kW,ht_days,ht_start_h,ht_end_h,c_en_HT_Rp_kWh,c_en_NT_Rp_kWh,c_gr_HT_Rp_kWh,c_gr_NT_Rp_kWh,c_sys_Rp_kWh,c_lev_Rp_kWh,p_dem_gr_CHF_kW_month,p_dem_en_CHF_kW_month,dem_hours,F_CHF_month,source
+ewz,NNA,7,1,,60,,,Mon-Sat,6,22,9.30,4.90,12.60,6.30,0.55,1.30,0,0,,7.60,ewz Stromtarife 2027 (PDF); ewz.natur; JSON agrees
+ewz,NNB,7,1,60,,,,Mon-Sat,6,22,9.30,4.90,6.62,3.32,0.55,1.30,13,0,HT,7.60,ewz Stromtarife 2027 (PDF); ewz.natur; JSON agrees
+ewz,NNC,5,0,,,,,Mon-Sat,6,22,9.30,4.90,2.84,1.42,0.55,1.30,13,0,HT,58.50,ewz Stromtarife 2027 (PDF); ewz.natur; JSON agrees
+AIL,PMI Plus,7,1,50,100,,,none,0,0,9.75,9.75,6.80,6.80,1.50,2.22,3.00,0,all,46.25,AIL tariffs_2027 JSON; levies ElCom 2027; c_sys incl. 0.95 calibration (spec 03)
+AIL,Std grid7,7,1,100,,,,Mon-Sun,6,22,10.15,9.05,7.00,4.30,1.50,2.22,5.10,0,all,169,AIL tariffs_2027 JSON; levies ElCom 2027; c_sys incl. 0.95 calibration (spec 03)
+AIL,Std grid5,5,0,100,,,,Mon-Sun,6,22,10.15,9.05,6.05,3.80,1.50,2.22,3.25,0,all,255,AIL tariffs_2027 JSON; levies ElCom 2027; c_sys incl. 0.95 calibration (spec 03)
+SiL,PRO 30,7,1,,,0,400,Mon-Fri,8,22,8.98,6.65,6.28,3.93,0.55,4.924,15.31,2.99,all,27.00,SiL Tarifs 2027 (PDF p. 4); nativa; JSON agrees
+SiL,PRO 400,7,1,,,400,600,Mon-Fri,8,22,8.98,6.65,6.18,3.86,0.55,4.924,15.23,2.99,all,27.00,SiL Tarifs 2027 (PDF p. 4); nativa; JSON agrees
+SiL,PRO MT,5,0,,,,,Mon-Fri,8,22,8.98,6.65,2.89,1.81,0.55,4.924,8.14,2.99,all,60.00,SiL Tarifs 2027 (PDF p. 4); nativa; JSON agrees
+SIE,Top,7,1,50,,,,Mon-Fri,17,22,18.50,12.33,8.10,5.59,0,1.874,11.78,0,all,44,SIE tariffs 2027 JSON; Nature; Swissgrid items included in grid usage
+SIE,Direct,7,0,1400,,300,,Mon-Fri,17,22,18.50,12.33,6.84,4.74,0,1.874,9.61,0,all,94,SIE tariffs 2027 JSON; Nature; opt-in; Swissgrid items included in grid usage
+SIE,Master,5,0,1400,,300,,Mon-Fri,17,22,18.50,12.33,4.63,3.27,0,1.874,8.70,0,all,159,SIE tariffs 2027 JSON; Nature; Swissgrid items included in grid usage

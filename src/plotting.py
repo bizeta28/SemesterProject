@@ -1038,7 +1038,7 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
     """Year check of spec 04: EM carbon intensity of CH, per year.
 
     Left: monthly mean and 10-90 % band of the hourly values (months in local
-    time), only months present in every year (2026 is not complete).
+    time), complete months only (2026: December missing at the fetch date).
     Right: mean day (local time) in winter (Dec-Feb) and summer (Jun-Aug).
     Raw data, before the weekday shift. Years without a file are skipped.
     """
@@ -1053,13 +1053,16 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
         return
     lightness = np.linspace(0.30, 0.75, len(data))
     colors = {y: ec.with_lightness(ec.ANCHOR["violet"], L) for y, L in zip(data, lightness)}
-    months = sorted(set.intersection(*[
-        set(d.index.tz_convert(prep.LOCAL_TZ).month[d.index.tz_convert(prep.LOCAL_TZ).year == y])
-        for y, d in data.items()]))
+    months = list(range(1, 13))
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw=dict(width_ratios=[1.6, 1]))
     for y, d in data.items():
         loc = d.index.tz_convert(prep.LOCAL_TZ)
-        g = d["g_co2_kWh"][loc.year == y].groupby(loc.month[loc.year == y])
+        # complete local months of year y only (2026: December is cut at the fetch date)
+        n_hours = pd.Series(loc.month[loc.year == y]).value_counts()
+        full = [m for m in n_hours.index
+                if n_hours[m] >= 24 * pd.Period(f"{y}-{m:02d}").days_in_month - 1]  # -1: DST
+        sel = (loc.year == y) & loc.month.isin(full)
+        g = d["g_co2_kWh"][sel].groupby(loc.month[sel])
         m = g.mean().reindex(months)
         lo, hi = g.quantile(0.10).reindex(months), g.quantile(0.90).reindex(months)
         lab = f"{y} (mean {d.g_co2_kWh.mean():.0f} g/kWh, {d.is_estimated.mean():.0%} estimated)"

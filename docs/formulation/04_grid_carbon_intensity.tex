@@ -21,7 +21,7 @@
 \section{Approach}
 \begin{itemize}
 \item One hourly CO$_2$ intensity profile for grid imports, the same for all hubs (one zone: CH).
-\item Source: Electricity Maps (EM) API, academic access, zone \texttt{CH}, year 2025 (latest full year).
+\item Source: Electricity Maps (EM) API, academic access, zone \texttt{CH}. Base: the last 12 complete months at the fetch date (7 Dec 2026), i.e.\ Jan--Nov 2026 and Dec 2025: newest data, closest to 2027. Caveats: two years mixed; 2026 values may still be revised by EM (no re-fetch before the final runs); a newer year being more representative is an assumption.
 \item \textbf{Operational} emissions only: \texttt{emissionFactorType=direct}. Life-cycle = sensitivity.
 \item \textbf{Consumption-based}: \texttt{flowTraced=true}. Imports enter with the mix of the exporting zone. Switzerland's own production is mostly hydro and nuclear, so the variation over hours and seasons comes mainly from imports.
 \item \textbf{Average} intensity. Marginal not available (EM discontinued it in 2025). Limitation: average factors are not the emissions caused by an added kWh, so CO$_2$ savings from load shifting are only an indicator.
@@ -33,7 +33,7 @@
 \section{Sets}
 \begin{align*}
 \Tset &= \{1,\dots,8760\} &&\text{model hours; } t=1 \text{ is 1 Jan 2027 00:00 UTC}\\
-\Tset' &= \{1,\dots,8760\} &&\text{data hours; } t'=1 \text{ is 1 Jan 2025 00:00 UTC}\\
+\Tset' & &&\text{data hours (UTC) of the source years}
 \Hset &= \{1,\dots,9\} &&\text{hubs}
 \end{align*}
 
@@ -44,7 +44,7 @@
 \toprule
 \text{Symbol} & Description & Unit\\
 \midrule
-g_{t'} & EM carbon intensity, CH, hour $t'$ of 2025 (direct, flow-traced) & g\,CO$_2$/kWh\\
+g_{t'} & EM carbon intensity, CH, data hour $t'$ (direct, flow-traced) & g\,CO$_2$/kWh\\
 \epsilon_{t'} & 1 if EM marks the value as estimated (\texttt{isEstimated}) & --\\
 e^{\mathrm{imp}}_{t} & Import emission factor in the model, hour $t$ & kg\,CO$_2$/kWh\\
 e^{\mathrm{exp}}_{t} & Export emission factor (= 0) & kg\,CO$_2$/kWh\\
@@ -54,14 +54,23 @@ e^{\mathrm{exp}}_{t} & Export emission factor (= 0) & kg\,CO$_2$/kWh\\
 
 \section{Data request}
 \texttt{GET /v5/carbon-intensity/actuals/range} (fallback \texttt{/v4/carbon-intensity/past-range}) with
-\texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, start 2025-01-01T00:00Z, end 2026-01-01T00:00Z. Fetched in 10-day chunks (maximum for hourly data). \texttt{resamplingMethod} left at default (FFILL); resampled hours are counted. Timestamps in UTC = start of hour.
+\texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, years 2024, 2025 and 2026 (to the fetch date), in 10-day chunks (maximum for hourly data). \texttt{resamplingMethod} left at default (FFILL); resampled hours are counted. Timestamps in UTC = start of hour.
 
-\section{Calendar mapping 2025 $\rightarrow$ 2027}
-Grid intensity has a weekly pattern (demand, imports). 1 Jan 2025 is a Wednesday, 1 Jan 2027 a Friday. Each model hour takes the 2025 hour with the same weekday, i.e.\ shifted by 48\,h, wrapping at the end:
-\begin{equation}
-\sigma(t) = \big((t - 1 + 48) \bmod 8760\big) + 1 \label{eq:sigma}
-\end{equation}
-The last 48\,h of 2027 (Thu 30 and Fri 31 Dec) take 1--2 Jan 2025 (Wed, Thu): weekday mismatch on 2 days in the holiday period. Public holidays are not aligned. Both years have 8760\,h. Other data years: shift $24\,((d_{2027}-d_{y}) \bmod 7)$\,h with $d$ the weekday of 1 Jan, modulo the hours of year $y$; for the leap year 2024 (8784\,h, shift 96\,h) 24 of its hours are unused.
+\section{Calendar mapping to 2027}
+Grid intensity has a weekly pattern (demand, imports). Each model month $m$ takes data from a source year $Y(m)$:
+\begin{center}\begin{tabular}{l l}
+\toprule
+Case & $Y(m)$\\
+\midrule
+Base (last 12 months) & 2026 for Jan--Nov, 2025 for Dec\\
+Sensitivity 2025 / 2024 & 2025 / 2024 for all months\\
+\bottomrule
+\end{tabular}\end{center}
+Model hour $t$ (UTC timestamp $\theta_t$ in 2027) takes the same calendar hour in $Y(m)$, moved by the fewest days to the same weekday:
+\begin{align}
+\sigma(t) &= \theta_t\big|_{\text{year}\,\to\,Y(m)} + d_t \text{ days}, \quad d_t \in \{-3,\dots,3\},\ \text{weekday}(\sigma(t)) = \text{weekday}(\theta_t) \label{eq:sigma}
+\end{align}
+If $\sigma(t)$ leaves the year $Y(m)$, $d_t \mp 7$ instead. Weekdays always match; holidays are not aligned. A few days are used twice or skipped at the month boundaries between source years and at the year edges. 29 Feb never occurs (2027 is not a leap year).
 
 \section{Model input}
 \begin{align}
@@ -97,15 +106,14 @@ EM's academic terms forbid redistribution. Therefore:
 \item \textbf{Life-cycle}: \texttt{emissionFactorType=lifecycle}.
 \item \textbf{Flat}: annual mean of $e^{\mathrm{imp}}$ for all $t$. Isolates what the hourly signal adds.
 \item \textbf{Production-based}: \texttt{flowTraced=false}. Shows the effect of counting imports.
-\item \textbf{Year}: 2024 instead of 2025 (hydrology, French nuclear availability and imports vary between years).
-\item \textbf{Year check (before the base run)}: monthly means and hourly spread for Jan--Nov 2024, 2025, 2026 in one plot. 2026 is not complete (data end before 31 Dec), so it is not the base year; if it differs strongly from 2025, add it as a sensitivity.
+\item \textbf{Year}: 2025 and 2024 as full calendar years. Means 2024 / 2025 / 2026 (Jan to 6 Dec): 16 / 22 / 29\,g/kWh; winter months differ by up to 50\,\%.
 \end{itemize}
 
 \section{Limitations}
 \begin{itemize}
-\item Grid data are 2025, weather is a synthetic 2035 reference year: no correlation between local weather and grid intensity.
+\item Grid data are 2025/26, weather is a synthetic 2035 reference year: no correlation between local weather and grid intensity.
 \item Average, not marginal, factors (see Approach).
-\item EM estimates part of the hours; values depend on EM's model and emission factors.
+\item EM marks 95--100\,\% of CH hours as estimated (\texttt{ESTIMATED\_GENERAL\_PURPOSE\_ZONE\_MODEL}): the hourly shape is EM model output, not measurement.
 \end{itemize}
 
 \section{Output to ehubx}

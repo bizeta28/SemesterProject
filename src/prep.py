@@ -1086,9 +1086,19 @@ def write_import_prices(
 # They are git-ignored: the EM terms forbid redistribution (public repo).
 RAW_GRID_CO2 = RAW / "grid_co2"
 GRID_CO2_ZONE = "CH"  # one zone for all hubs
-# Base year 2025 = latest full year (decided 7 Dec 2026); sensitivity 2024;
-# 2026 (incomplete year) only compared, added as sensitivity if very different.
-GRID_CO2_YEAR = 2025
+# Source of each model month (spec 04, "Calendar mapping"): month m of 2027
+# takes data of year GRID_CO2_SOURCES[source][m].
+# Base "last12" = last 12 complete months at the fetch date (7 Dec 2026):
+# Jan-Nov 2026 + Dec 2025 (decided 7 Dec 2026: newest data, closest to 2027).
+# Caveats: two years mixed; 2026 values may still be revised by EM, so do not
+# re-fetch 2026 before the final runs. Sensitivities: "2025", "2024" (full years).
+GRID_CO2_SOURCES = {
+    "last12": {**{m: 2026 for m in range(1, 12)}, 12: 2025},
+    "2025": {m: 2025 for m in range(1, 13)},
+    "2024": {m: 2024 for m in range(1, 13)},
+}
+GRID_CO2_BASE = "last12"
+GRID_CO2_MAX_SHIFT_D = 3  # weekday alignment moves a day by at most +-3 days
 # Operational emissions (decided 7 Dec 2026); sensitivity "lifecycle".
 GRID_CO2_FACTOR = "direct"
 # Consumption-based incl. imports (decided 7 Dec 2026); sensitivity False =
@@ -1101,7 +1111,7 @@ GRID_CO2_MAX_GAP_H = 3  # longest gap filled by linear interpolation [h]
 
 
 def load_grid_co2(
-    year: int = GRID_CO2_YEAR,
+    year: int,
     factor: str = GRID_CO2_FACTOR,
     flow_traced: bool = GRID_CO2_FLOW_TRACED,
     complete: bool = True,
@@ -1141,22 +1151,28 @@ def load_grid_co2(
     return df
 
 
-def grid_co2_shift(year: int = GRID_CO2_YEAR) -> np.ndarray:
-    """sigma(t) - 1 for t = 1..8760, Eq. sigma: data hour (0-based) of model hour t.
+def grid_co2_source_times(source: str = GRID_CO2_BASE) -> pd.DatetimeIndex:
+    """Data hour (UTC) used for each model hour t = 1..8760, Eq. sigma.
 
-    Shift so that weekdays of ``year`` match MODEL_YEAR, wrapping at the end
-    (spec 04, "Calendar mapping"). 2025 -> 2027: 48 h. A leap year (2024
-    sensitivity, 8784 h) wraps at 8784, so 24 of its hours are not used.
+    Same calendar hour in the source year of its month, moved by the smallest
+    number of days d in [-3, 3] that gives the same weekday; if that leaves the
+    source year, d -+ 7 instead (spec 04, "Calendar mapping"). 29 Feb never
+    occurs (2027 is not a leap year).
     """
-    d0 = pd.Timestamp(f"{year}-01-01").dayofweek
-    d1 = pd.Timestamp(f"{MODEL_YEAR}-01-01").dayofweek
-    shift_h = 24 * ((d1 - d0) % 7)
-    n_data = 24 * (366 if pd.Timestamp(f"{year}-01-01").is_leap_year else 365)
-    return (np.arange(N_HOURS) + shift_h) % n_data
+    model = model_time_index()
+    years = np.array([GRID_CO2_SOURCES[source][m] for m in model.month])
+    same = pd.to_datetime({"year": years, "month": model.month, "day": model.day,
+                           "hour": model.hour}, utc=True)
+    d = (model.dayofweek.to_numpy() - same.dt.dayofweek.to_numpy()) % 7
+    d = np.where(d > GRID_CO2_MAX_SHIFT_D, d - 7, d)
+    data = same + pd.to_timedelta(d, unit="D")
+    # stay inside the source year: at the year edges move 7 days the other way
+    d = np.where(data.dt.year > years, d - 7, np.where(data.dt.year < years, d + 7, d))
+    return pd.DatetimeIndex(same + pd.to_timedelta(d, unit="D"))
 
 
 def import_co2(
-    year: int = GRID_CO2_YEAR,
+    source: str = GRID_CO2_BASE,
     factor: str = GRID_CO2_FACTOR,
     flow_traced: bool = GRID_CO2_FLOW_TRACED,
     structure: str = "hourly",
@@ -1164,9 +1180,16 @@ def import_co2(
     """Import emission factor e_imp_t [kg CO2/kWh], t = 1..8760, Eq. eimp.
 
     ``structure="flat"``: annual mean for every hour (sensitivity "Flat").
+    Needs the EM files of the source years.
     """
-    g = load_grid_co2(year, factor, flow_traced)["g_co2_kWh"].to_numpy()
-    e = 1e-3 * g[grid_co2_shift(year)]
+    times = grid_co2_source_times(source)
+    g = pd.concat([load_grid_co2(y, factor, flow_traced, complete=False)["g_co2_kWh"]
+                   for y in sorted(set(times.year))])
+    missing = times.difference(g.index)
+    if len(missing):
+        raise ValueError(f"{len(missing)} data hours missing, first {missing[0]}: fetch "
+                         f"years {sorted(set(missing.year))}")
+    e = 1e-3 * g.loc[times].to_numpy()
     if structure == "flat":
         e = np.full(N_HOURS, e.mean())
     elif structure != "hourly":
@@ -1177,7 +1200,7 @@ def import_co2(
 def write_import_co2(
     path: Path,
     imports: list[tuple[str, str, str]],
-    year: int = GRID_CO2_YEAR,
+    source: str = GRID_CO2_BASE,
     factor: str = GRID_CO2_FACTOR,
     flow_traced: bool = GRID_CO2_FLOW_TRACED,
     structure: str = "hourly",
@@ -1188,7 +1211,7 @@ def write_import_co2(
     get the same profile (one zone). The import in imports.yaml points to this
     file with ``profile_path``. The file is git-ignored (EM data).
     """
-    e = import_co2(year, factor, flow_traced, structure)
+    e = import_co2(source, factor, flow_traced, structure)
     values = pd.DataFrame({imp: e for imp in imports})
     n = len(imports)
     _write_ehubx_csv(

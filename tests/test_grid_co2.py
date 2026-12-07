@@ -36,44 +36,66 @@ def raw(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_shift_aligns_weekdays():
-    """Eq. sigma: model hour t and data hour sigma(t) fall on the same weekday."""
-    sigma = prep.grid_co2_shift(2025)
-    model = prep.model_time_index()
-    data = pd.date_range("2025-01-01", periods=8760, freq="h", tz="UTC")[sigma]
-    assert sigma[0] == 48  # 1 Jan 2027 (Fri) <- 3 Jan 2025 (Fri)
-    same = (model.dayofweek == data.dayofweek) & (model.hour == data.hour)
-    assert same[:-48].all()  # only the last 48 h (wrap) differ
-    assert sorted(sigma) == list(range(8760))  # every data hour used once
+def _hour(ts: str) -> int:
+    """Fake value of a data hour = 0-based hour of its own year."""
+    t = pd.Timestamp(ts, tz="UTC")
+    return int((t - pd.Timestamp(f"{t.year}-01-01", tz="UTC")) / pd.Timedelta(hours=1))
 
 
-def test_leap_year_shift():
-    """2024 (leap, starts Monday): shift 96 h, wraps at 8784."""
-    sigma = prep.grid_co2_shift(2024)
-    assert sigma[0] == 96 and sigma.max() == 8783 and sigma[-1] == 71
+@pytest.mark.parametrize("source", ["last12", "2025", "2024"])
+def test_mapping_same_weekday_and_month_source(source):
+    """Eq. sigma: same weekday and hour, at most 3 days away, source year by month."""
     model = prep.model_time_index()
-    data = pd.date_range("2024-01-01", periods=8784, freq="h", tz="UTC")[sigma]
-    assert (model.dayofweek == data.dayofweek)[: 8784 - 96].all()
+    data = prep.grid_co2_source_times(source)
+    assert (model.dayofweek == data.dayofweek).all()
+    assert (model.hour == data.hour).all()
+    want = np.array([prep.GRID_CO2_SOURCES[source][m] for m in model.month])
+    same = pd.to_datetime({"year": want, "month": model.month, "day": model.day,
+                           "hour": model.hour}, utc=True)
+    shift_d = (pd.Series(data) - same).dt.days
+    assert shift_d.abs().max() <= 6  # <= 3 except at the year edges
+    assert (shift_d.abs() <= 3).mean() > 0.98  # 2024: first 6 days +4
+    assert (data.year == want).all()
+
+
+def test_last12_examples():
+    data = prep.grid_co2_source_times("last12")
+    assert data[0] == pd.Timestamp("2026-01-02 00:00", tz="UTC")  # Fri 1 Jan 2027 <- Fri 2 Jan 2026
+    dec = prep.model_time_index().get_loc(pd.Timestamp("2027-12-01", tz="UTC"))
+    assert data[dec] == pd.Timestamp("2025-12-03 00:00", tz="UTC")  # Wed <- Wed
+    assert data[-1] == pd.Timestamp("2025-12-26 23:00", tz="UTC")  # Fri 31 Dec <- Fri 26 Dec
+
+
+def _fake_all(raw):
+    for y, until in ((2024, None), (2025, None), (2026, "2026-12-07")):
+        _fake(raw, year=y, until=until)
 
 
 def test_import_co2_units_and_mapping(raw):
-    _fake(raw)
+    _fake_all(raw)
     e = prep.import_co2()
     assert list(e.index) == list(range(1, 8761))
-    assert e[1] == pytest.approx(48e-3)  # g -> kg, shifted 48 h
-    assert e[8760] == pytest.approx(47e-3)  # wrapped
+    assert e[1] == pytest.approx(1e-3 * _hour("2026-01-02"))  # g -> kg
+    e25 = prep.import_co2("2025")
+    assert e25[1] == pytest.approx(1e-3 * _hour("2025-01-03"))
     flat = prep.import_co2(structure="flat")
     assert flat.nunique() == 1 and flat[1] == pytest.approx(e.mean(), rel=1e-6)
 
 
+def test_missing_year_named(raw):
+    _fake(raw, year=2025)  # 2026 missing
+    with pytest.raises(FileNotFoundError, match="--years 2026"):
+        prep.import_co2()
+
+
 def test_short_gap_interpolated_long_gap_fails(raw):
     _fake(raw, drop=(100, 101, 102))
-    g = prep.load_grid_co2()
+    g = prep.load_grid_co2(2025)
     assert g.g_co2_kWh.iloc[101] == pytest.approx(101.0)
     assert g.is_estimated.iloc[101]  # filled hours count as estimated
     _fake(raw, drop=(100, 101, 102, 103))
     with pytest.raises(ValueError, match="gap of 4 h"):
-        prep.load_grid_co2()
+        prep.load_grid_co2(2025)
 
 
 def test_incomplete_year(raw):
@@ -89,20 +111,21 @@ def test_missing_file_message(raw):
 
 
 def test_write_import_co2(raw, tmp_path):
-    _fake(raw)
+    _fake_all(raw)
     path = tmp_path / "out" / "import_co2.csv"
     prep.write_import_co2(path, [("S1", "H1", "E_EL"), ("S1", "H2", "E_EL")])
     lines = path.read_text().splitlines()
     assert lines[0] == "stage_id,S1,S1"
     assert lines[3] == "profile_key,co2,co2"
     assert lines[4] == "unit,kg/kWh,kg/kWh"
-    assert lines[5] == "1,0.048,0.048"
+    v = f"{1e-3 * _hour('2026-01-02'):g}"
+    assert lines[5] == f"1,{v},{v}"
     assert len(lines) == 5 + 8760
 
 
 def test_kpis(raw):
-    _fake(raw)
-    e = prep.import_co2()
+    _fake_all(raw)
+    e = prep.import_co2("2025")
     P = pd.Series(np.zeros(8760), index=e.index)
     P.iloc[0] = 10.0  # 10 kWh in hour 1
     k = kpis.import_emissions(P, e)

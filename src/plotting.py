@@ -1070,6 +1070,14 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
             day = d["g_co2_kWh"][sel].groupby(loc.hour[sel]).mean()
             a2.plot(day.index, day.values, ls=ls, color=colors[y], lw=1.6, zorder=2,
                     label=f"{y} {season}")
+    try:  # model input of the base case (spec 04, Eq. eimp), on the 2027 axis
+        e = prep.import_co2() * 1e3
+        loc = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
+        base = pd.Series(e.to_numpy(), index=loc).groupby(loc.month).mean().reindex(months)
+        a1.plot(months, base, "--", color=ec.TEXT, lw=1.4, zorder=4,
+                label=f"model input '{prep.GRID_CO2_BASE}' (mean {e.mean():.0f} g/kWh)")
+    except (FileNotFoundError, ValueError) as err:
+        print(f"  base profile not shown: {err}")
     a1.set_xticks(months, [pd.Timestamp(2000, m, 1).strftime("%b") for m in months])
     a1.set_ylabel("Carbon intensity [g CO$_2$/kWh]")
     a1.set_ylim(bottom=0)
@@ -1085,7 +1093,7 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
     _finish(fig, out, "grid_co2_years",
             f"Source: Electricity Maps, zone {prep.GRID_CO2_ZONE}, {prep.GRID_CO2_FACTOR} "
             f"emission factors, {'flow-traced (consumption)' if prep.GRID_CO2_FLOW_TRACED else 'production'} "
-            "mix; spec 04. Raw years, before the weekday shift.", top=0.93)
+            "mix; spec 04. Raw years before the weekday shift; dashed = model input.", top=0.93)
 
 # =====================================================================
 # MAIN

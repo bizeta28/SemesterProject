@@ -3,6 +3,16 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/<file>.md`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-07 · docs/formulation/01_building_heat_demand.tex (time zone paragraph) · calendar year 2027
+- **Changed:** `prep.MODEL_YEAR` 2035 -> 2027 (decided by Bea, 7 Dec 2026). The system represents
+  ~2027 (tariffs 2027); the weather stays the 2020-2049 DRY (nominal 2035) and is only relabelled.
+  The year sets weekdays and DST dates, so occupancy schedules and (later) tariff windows follow
+  the 2027 calendar. Spec 01 time-zone paragraph updated. Tests now use 2027 dates.
+- **Tested:** `pytest tests/test_prep.py` (35 passed; test_main needs ehubx). Effect, Zurich, 1R1C,
+  2035 -> 2027: heating S1 40.48 -> 40.98, S2 61.66 -> 61.65, S3 37.86 -> 38.32 kWh/m2a; cooling
+  S1 23.31 -> 23.25, S3 11.93 -> 11.56; non-IT electricity unchanged (261 weekdays in both years).
+- **Open issues:** none.
+
 ## 2026-12-03 · docs/formulation/01_building_heat_demand.tex, Section 5 · 5R1C behind a switch
 - **Added:** `prep.HEAT_MODEL` ("1R1C" default, "5R1C") and `model=` argument of
   `simulate_heat_demand`. `rc5_parameters` (Eqs. Hwop, At, Hac, Hmc, Hem, fdist), `rc5_hour`

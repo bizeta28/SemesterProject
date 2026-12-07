@@ -20,7 +20,7 @@ VARIANTS = [prep.BASE_VARIANT, "2035_RCP85_1in10-warmsummer"]
 def test_load_meteoswiss(station, variant):
     w = prep.load_meteoswiss(station, variant)
     assert list(w.index) == list(range(1, 8761))
-    assert w["time_utc"].iloc[0] == pd.Timestamp("2035-01-01 00:00", tz="UTC")
+    assert w["time_utc"].iloc[0] == pd.Timestamp(f"{prep.MODEL_YEAR}-01-01 00:00", tz="UTC")
     assert w["GHI_W_m2"].min() >= 0
     assert w["DHI_W_m2"].min() >= 0 and w["DNI_W_m2"].min() >= 0
     assert (w["DHI_W_m2"] <= w["GHI_W_m2"] + 1).all()  # diffuse is part of global
@@ -140,15 +140,15 @@ def test_cea_envelope_matches_window_to_pongelli_U():
 def test_cea_schedule_utc_shift():
     s = prep.cea_schedule_utc("office")
     t = prep.model_time_index()
-    # Mon 1 Jan 2035, 07:00 CET = 06:00 UTC: first occupied hour (0.2 x monthly multiplier 0.8)
-    i = t.get_loc(pd.Timestamp("2035-01-01 06:00", tz="UTC"))
+    # Mon 4 Jan 2027, 07:00 CET = 06:00 UTC: first occupied hour (0.2 x monthly multiplier 0.8)
+    i = t.get_loc(pd.Timestamp("2027-01-04 06:00", tz="UTC"))
     assert s["occ"].iloc[i - 1] == 0.0 and s["occ"].iloc[i] == pytest.approx(0.2 * 0.8)
     assert s["chi_H"].iloc[i] == 1.0
-    # Mon 2 Jul 2035, 07:00 CEST = 05:00 UTC
-    j = t.get_loc(pd.Timestamp("2035-07-02 05:00", tz="UTC"))
+    # Mon 5 Jul 2027, 07:00 CEST = 05:00 UTC
+    j = t.get_loc(pd.Timestamp("2027-07-05 05:00", tz="UTC"))
     assert s["occ"].iloc[j] == pytest.approx(0.2 * 0.8) and s["occ"].iloc[j - 1] == 0.0
-    # Sat 6 Jan 2035: office unoccupied, heating OFF -> setback (chi = 0)
-    k = t.get_loc(pd.Timestamp("2035-01-06 10:00", tz="UTC"))
+    # Sat 2 Jan 2027: office unoccupied, heating OFF -> setback (chi = 0)
+    k = t.get_loc(pd.Timestamp("2027-01-02 10:00", tz="UTC"))
     assert s["occ"].iloc[k] == 0.0 and s["chi_H"].iloc[k] == 0.0
 
 
@@ -177,8 +177,8 @@ def test_dhw_annual_volume(s1_zurich):
     prof, s = s1_zurich
     use = s["use"]["office"]
     persons = s["A_E_m2"] / use["a_p"]
-    # 2035 has 261 weekdays. The hours cut off by the UTC shift (local 00:00 on
-    # 1 Jan 2035 and 1 Jan 2036) have no hot-water draw in the office schedule.
+    # 2027 has 261 weekdays. The hours cut off by the UTC shift (local 00:00 on
+    # 1 Jan 2027 and 1 Jan 2028) have no hot-water draw in the office schedule.
     # x 0.8: CEA monthly multiplier (Eq. mu_occ)
     expected = prep.RHO_C_WATER * use["v_dhw"] * persons * 50.0 * 261 * 0.8  # Eqs. VDHW, QDHW
     assert prof["Q_DHW_kW"].sum() == pytest.approx(expected, rel=1e-9)

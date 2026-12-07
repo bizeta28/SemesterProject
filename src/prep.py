@@ -31,7 +31,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_METEOSWISS = REPO_ROOT / "data" / "raw" / "meteoswiss"
 METEOSWISS_METADATA = RAW_METEOSWISS / "Klimaszenarien-Raumklima_Metadata.csv"
 
-MODEL_YEAR = 2035  # nominal year of the 2020-2049 DRY files; not a leap year
+# Calendar year of the time axis (decided 7 Dec 2026): the system represents
+# ~2027 (tariffs 2027), so weekdays, DST dates and tariff windows follow the 2027
+# calendar. The weather is a synthetic design reference year for 2020-2049
+# (nominal 2035); it has no weekdays, so it is simply relabelled to this year.
+# Not a leap year.
+MODEL_YEAR = 2027
 LOCAL_TZ = "Europe/Zurich"  # for plots and reports only
 N_HOURS = 8760
 

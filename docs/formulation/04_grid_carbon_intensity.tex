@@ -53,7 +53,7 @@ e^{\mathrm{exp}}_{t} & Export emission factor (= 0) & kg\,CO$_2$/kWh\\
 \end{table}
 
 \section{Data request}
-\texttt{GET /v5/carbon-intensity/actuals/past-range} \tocheck{(path inferred from the v5 \texttt{actuals/latest} page; check on first fetch)} with
+\texttt{GET /v5/carbon-intensity/past-range}, else \texttt{/v4/...} \tocheck{(v5 path not documented; the script uses the first one the API knows)} with
 \texttt{zone=CH}, \texttt{temporalGranularity=hourly}, \texttt{emissionFactorType=direct}, \texttt{flowTraced=true}, \texttt{disableEstimations=false}, start 2025-01-01T00:00Z, end 2026-01-01T00:00Z. Fetched in 10-day chunks \tocheck{(maximum range per request not documented)}. Timestamps in UTC = start of hour.
 
 \section{Calendar mapping 2025 $\rightarrow$ 2027}

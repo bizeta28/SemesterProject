@@ -33,15 +33,24 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "data" / "raw" / "grid_co2"
 
-# Endpoint (spec 04): carbon intensity, past range. The path follows the v5
-# "actuals/latest" reference page; NOT VERIFIED for past-range. If the first
-# call returns 404, check the API reference and change it here.
+# Endpoint (spec 04): carbon intensity, past range. The exact v5 path is not
+# documented on the pages read (7 Dec 2026): "/v5/carbon-intensity/actuals/
+# past-range" returned 404 "Unknown endpoint". The script tries these paths in
+# order and uses the first one the API knows; it prints which one.
 BASE_URL = "https://api.electricitymaps.com"
-PATH = "/v5/carbon-intensity/actuals/past-range"
+PATHS = [
+    "/v5/carbon-intensity/past-range",
+    "/v4/carbon-intensity/past-range",  # in the API reference (v4)
+]
+PATH = PATHS[0]
 ZONE = "CH"
 # Days per request. The maximum range per request is not documented on the
 # pages read (7 Dec 2026); 10 days of hourly data is a safe guess.
 CHUNK_DAYS = 10
+
+
+class UnknownEndpoint(Exception):
+    pass
 
 
 def _get(params: dict, key: str, retries: int = 4) -> dict:
@@ -56,8 +65,37 @@ def _get(params: dict, key: str, retries: int = 4) -> dict:
                 time.sleep(2 ** (attempt + 1))
                 continue
             body = e.read().decode(errors="replace")[:500]
+            if e.code == 404 and "Unknown endpoint" in body:
+                raise UnknownEndpoint(PATH) from None
             raise SystemExit(f"HTTP {e.code} for {url}\n{body}") from None
     raise SystemExit(f"no answer from {url}")
+
+
+def _check_settings(r: dict, factor: str, flow_traced: bool) -> None:
+    """Stop if the API echoes other settings than requested (e.g. an old API
+    version that ignores emissionFactorType or flowTraced)."""
+    for d in [r, *r.get("data", [])[:1]]:
+        if "emissionFactorType" in d and d["emissionFactorType"] != factor:
+            raise SystemExit(f"API returned emissionFactorType={d['emissionFactorType']}, asked {factor}")
+        if "flowTraced" in d and bool(d["flowTraced"]) != flow_traced:
+            raise SystemExit(f"API returned flowTraced={d['flowTraced']}, asked {flow_traced}")
+
+
+def choose_path(params: dict, key: str) -> None:
+    """Set PATH to the first entry of PATHS the API knows."""
+    global PATH
+    for p in PATHS:
+        PATH = p
+        try:
+            r = _get(params, key)
+        except UnknownEndpoint:
+            print(f"  {p}: unknown endpoint")
+            continue
+        print(f"  using {p}; response keys: {sorted(r)}")
+        if r.get("data"):
+            print(f"  first data point: {r['data'][0]}")
+        return
+    raise SystemExit(f"none of {PATHS} is known to the API: check the API reference")
 
 
 def fetch_year(year: int, key: str, factor: str = "direct", flow_traced: bool = True) -> pd.DataFrame:
@@ -78,7 +116,9 @@ def fetch_year(year: int, key: str, factor: str = "direct", flow_traced: bool = 
             "flowTraced": str(flow_traced).lower(),
             "disableEstimations": "false",
         }
-        for d in _get(params, key).get("data", []):
+        r = _get(params, key)
+        _check_settings(r, factor, flow_traced)
+        for d in r.get("data", []):
             rows.append({
                 "datetime_utc": pd.Timestamp(d["datetime"]).tz_convert("UTC"),
                 "g_co2_kWh": d.get("value"),
@@ -114,6 +154,10 @@ def main() -> None:
                  '  $env:ELECTRICITYMAPS_API_KEY = "<your key>"')
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    y = args.years[0]
+    choose_path({"zone": ZONE, "start": f"{y}-01-01T00:00Z", "end": f"{y}-01-01T03:00Z",
+                 "temporalGranularity": "hourly", "emissionFactorType": args.factor,
+                 "flowTraced": str(not args.production).lower()}, key)
     for year in args.years:
         print(f"{ZONE} {year}, {args.factor}, flowTraced={not args.production}")
         df = fetch_year(year, key, args.factor, not args.production)

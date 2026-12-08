@@ -946,6 +946,152 @@ def write_hp_source_temperature(
 
 
 # --------------------------------------------------------------------------- #
+# Hourly COP of the air-source heat pump HP_air (spec 05,                      #
+# docs/formulation/inputs/05_air_source_hp_cop)                                #
+# --------------------------------------------------------------------------- #
+# Method: Vosa et al. (2026), MethodsX 17:104120, Mode A Steps 1-3. Only the
+# numbers below are taken from their Zenodo deposit (doi 10.5281/zenodo.20627396,
+# CC BY 4.0); the deposit itself is not in this repository.
+
+# Population COP curve, all-data fit: fixed effects of
+# models/model_7_log_invsqrt_mixed_alldata.json (spec Table beta).
+COP_BETA2 = 7.260157513699887  # constant [-]
+COP_BETA0 = -1.8527861574616453  # coefficient of ln(dT) [-]
+COP_BETA1 = 18.046318956580617  # coefficient of 1/sqrt(dT) [-]
+# Lift clamped to the fitted range [K] (spec Eq. dT; our addition, decided 8 Dec 2026).
+DT_MIN_K, DT_MAX_K = 10.9, 77.0
+
+T_SUP_DESIGN_C = 55.0  # design supply temperature [degC], radiators 1971-80; sensitivity 35 (retrofit)
+T_PIN_C = 20.0  # heating-curve end point, T_sup = T_amb [degC] ([1], Step 1)
+
+# EN 14825 Average zone (Reg. (EU) 811/2013, Annex VII, Table 12; spec Table bins).
+T_DESIGN_EN_C = -10.0  # design temperature of the Average zone [degC]
+T_BAL_C = 16.0  # balance point of the part-load ratio [degC]
+EN14825_AVERAGE_BINS = pd.Series(  # bin temperature T_j [degC] -> hours h_j [h], 4910 h
+    [1, 25, 23, 24, 27, 68, 91, 89, 165, 173, 240, 280, 320,
+     357, 356, 303, 330, 326, 348, 335, 315, 215, 169, 151, 105, 74],
+    index=np.arange(-10.0, 16.0),
+)
+
+# Target SCOP: declared SCOP of the deduplicated Keymark air-to-water units,
+# Average zone (spec Table alpha). Computed once from the deposit
+# (scop_validation/scop_batch_airwater_complete.csv joined to the unique
+# products of training_data/cop_training_data.csv).
+SCOP_TARGET = {
+    55.0: {"median": 3.41, "P25": 3.28, "P10": 3.20},  # n = 3244
+    35.0: {"median": 4.62, "P25": 4.47, "P10": 4.19},  # n = 3279
+}
+SCOP_STATISTIC = "median"  # base (Vosa et al. preprint, Table 5); sensitivity "P25", stress test "P10"
+
+# Field-performance factor (spec Section "Field-performance factor", decided 8 Dec 2026):
+# 0.8 within 0.76 (O'Hegarty et al. 2022) to 0.93 (Brudermueller et al. 2025);
+# sensitivity 1.0 (certified level).
+F_FIELD = 0.8
+
+
+def heating_curve(T_amb_C, T_design_C: float, T_sup_design_C: float = T_SUP_DESIGN_C) -> np.ndarray:
+    """Supply temperature T_sup [degC], spec Eq. Tsup.
+
+    Linear from (T_design, T_sup_design) to (T_PIN, T_PIN), clamped to that range.
+    """
+    T = np.asarray(T_amb_C, dtype=float)
+    T_sup = T_PIN_C + (T_sup_design_C - T_PIN_C) * (T_PIN_C - T) / (T_PIN_C - T_design_C)
+    return np.clip(T_sup, T_PIN_C, T_sup_design_C)
+
+
+def hp_lift(T_amb_C, T_design_C: float, T_sup_design_C: float = T_SUP_DESIGN_C) -> np.ndarray:
+    """Temperature lift dT = T_sup - T_amb [K], clamped to [DT_MIN_K, DT_MAX_K], spec Eq. dT."""
+    T = np.asarray(T_amb_C, dtype=float)
+    return np.clip(heating_curve(T, T_design_C, T_sup_design_C) - T, DT_MIN_K, DT_MAX_K)
+
+
+def cop_population(dT_K) -> np.ndarray:
+    """Population COP [-] at lift dT [K], spec Eq. pop: max(1, b2 + b0 ln dT + b1 / sqrt dT)."""
+    dT = np.asarray(dT_K, dtype=float)
+    return np.maximum(1.0, COP_BETA2 + COP_BETA0 * np.log(dT) + COP_BETA1 / np.sqrt(dT))
+
+
+def scop_shape(T_sup_design_C: float = T_SUP_DESIGN_C) -> float:
+    """SCOP of the unscaled population curve over the EN 14825 Average bins, spec Eq. shape.
+
+    Uses the zone's own design temperature (-10 degC) in both the part-load
+    ratio (Eq. pl) and the heating curve, as in the authors' anchoring_bins().
+    55 degC -> 3.4124, 35 degC -> 4.7389.
+    """
+    T_j = EN14825_AVERAGE_BINS.index.to_numpy()
+    h_j = EN14825_AVERAGE_BINS.to_numpy(dtype=float)
+    pl_j = (T_j - T_BAL_C) / (T_DESIGN_EN_C - T_BAL_C)  # Eq. pl, > 0 for all bins (T_j <= 15)
+    cop_j = cop_population(hp_lift(T_j, T_DESIGN_EN_C, T_sup_design_C))
+    return float((h_j * pl_j).sum() / (h_j * pl_j / cop_j).sum())
+
+
+def cop_alpha(
+    T_sup_design_C: float = T_SUP_DESIGN_C,
+    statistic: str = SCOP_STATISTIC,
+    f_field: float = F_FIELD,
+) -> float:
+    """Anchoring factor alpha = f_field * SCOP_target / SCOP_shape [-], spec Eq. alpha.
+
+    Closed form: valid because alpha * COP_pop > 1 in all bins (spec Step 3).
+    Base (55 degC, median, f 0.8): 0.8 * 3.41 / 3.4124 = 0.799.
+    """
+    return f_field * SCOP_TARGET[T_sup_design_C][statistic] / scop_shape(T_sup_design_C)
+
+
+def hp_air_cop(
+    station: str,
+    variant: str = BASE_VARIANT,
+    T_sup_design_C: float = T_SUP_DESIGN_C,
+    statistic: str = SCOP_STATISTIC,
+    f_field: float = F_FIELD,
+) -> pd.Series:
+    """Hourly COP of HP_air at one site [-], t = 1..8760, spec Eq. cop.
+
+    T_design = coldest hour of the weather file of this variant (spec, decided
+    8 Dec 2026), the same definition as the design heating load of spec 01.
+    """
+    T_amb = load_meteoswiss(station, variant)["T_amb_degC"]
+    T_design = float(T_amb.min())
+    alpha = cop_alpha(T_sup_design_C, statistic, f_field)
+    cop = np.maximum(1.0, alpha * cop_population(hp_lift(T_amb, T_design, T_sup_design_C)))
+    return pd.Series(np.round(cop, 4), index=T_amb.index, name="cop")
+
+
+def write_hp_cop(
+    path: Path,
+    heat_pumps: list[tuple[str, str, str, str]],
+    variant: str = BASE_VARIANT,
+    T_sup_design_C: float = T_SUP_DESIGN_C,
+    statistic: str = SCOP_STATISTIC,
+    f_field: float = F_FIELD,
+) -> pd.DataFrame:
+    """Write the ehubx heat-pump profile file with ``cop`` [-] (spec 05, "Output to ehubx").
+
+    ``heat_pumps`` lists (stage_id, hub_id, tech_id, station). The tech in
+    techs.yaml points to this file with ``heatpump_params: profile_path``.
+    With ``cop`` given, ehubx uses it directly (no cop_factor, no temp_heat_in).
+    Unit "1" = dimensionless, as in the ehubx example HPCOPprofile.csv.
+    """
+    columns = {}
+    for s, h, x, station in heat_pumps:
+        columns[(s, h, x)] = hp_air_cop(station, variant, T_sup_design_C, statistic, f_field)
+    values = pd.DataFrame(columns)
+    n = len(heat_pumps)
+    _write_ehubx_csv(
+        path,
+        {
+            "stage_id": [hp[0] for hp in heat_pumps],
+            "hub_id": [hp[1] for hp in heat_pumps],
+            "tech_id": [hp[2] for hp in heat_pumps],
+            "profile_key": ["cop"] * n,
+            "unit": ["1"] * n,
+        },
+        values,
+    )
+    return values
+
+
+# --------------------------------------------------------------------------- #
 # Electricity import prices (spec 03,                                          #
 # docs/formulation/inputs/03_electricity_prices)                               #
 # --------------------------------------------------------------------------- #

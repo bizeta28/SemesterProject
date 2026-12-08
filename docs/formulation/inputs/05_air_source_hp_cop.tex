@@ -1,0 +1,177 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{xcolor}
+\newcommand{\tocheck}[1]{{\color{red}#1}}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Hset}{\mathcal{H}}
+\newcommand{\Sset}{\mathcal{S}}
+\newcommand{\Jset}{\mathcal{J}}
+
+\title{Hourly COP of the Air-Source Heat Pump:\\ Model Formulation}
+\author{Semester Project, Empa UESL}
+\date{Draft, 8 December 2026\\[2pt] {\color{red}\small Red: open decision or not yet verified.}}
+
+\begin{document}
+\maketitle
+
+\section{Approach}
+\begin{itemize}
+\item Scope: COP of the ambient-air heat pump \texttt{HP\_air} for space heating, one hourly profile per site. Not covered: the data-centre-source heat pump \texttt{HP\_DC}, the DHW booster heat pump and the chiller (separate specs).
+\item Method: V\~osa et al.\ (2026) [1], \textbf{Mode A, Steps 1--3}: (1) heating curve gives supply temperature and lift, (2) population COP curve fitted to Heat Pump Keymark certificates gives the COP shape, (3) the shape is scaled with one factor $\alpha$ so that it reproduces a target SCOP over the EN~14825 bins.
+\item No specific product: the target SCOP is the \textbf{median} declared SCOP of the certified population (P25 = sensitivity, P10 = stress test), as recommended in [2], Table~5.
+\item Step~4 (split between heat pump and electric backup from certificate capacities) is \textbf{not used}: ehubx sizes the heat pump, so there are no certificate capacities. The COP is independent of the size.
+\item Supply temperature: 55\,\textdegree C design (radiators, 1971--80 buildings); 35\,\textdegree C = retrofit sensitivity.
+\item In-use performance: certified level scaled by a separate, labelled field factor $f^{\mathrm{field}}=0.8$ (Section~\ref{sec:field}).
+\item The same COP is used in all scenarios at the same site. It depends only on the weather.
+\end{itemize}
+
+\section{Sets}
+\begin{align*}
+\Tset &= \{1,\dots,8760\} &&\text{model hours; } t=1 \text{ is 1 Jan 2027 00:00 UTC}\\
+\Sset &= \{\mathrm{ZH},\mathrm{LU},\mathrm{LA}\} &&\text{sites (stations SMA, LUG, PUY)}\\
+\Hset &= \{1,\dots,9\} &&\text{hubs; } s(h)\in\Sset \text{ is the site of hub } h\\
+\Jset &= \{1,\dots,26\} &&\text{EN 14825 Average-zone temperature bins}
+\end{align*}
+
+\section{Parameters}
+\begin{table}[H]\centering\small
+\renewcommand{\arraystretch}{1.35}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{$}l<{$} l l l}
+\toprule
+\text{Symbol} & Description & Value & Unit\\
+\midrule
+T^{\mathrm{amb}}_{s,t} & Outdoor air temperature, 2035 DRY (spec 01) & profile & \textdegree C\\
+T^{\mathrm{des}}_s & Site design temperature, $\min_t T^{\mathrm{amb}}_{s,t}$ (ZH/LU/LA) & $-8.8$ / $-1.2$ / $-6.2$ & \textdegree C\\
+T^{\mathrm{sup,des}} & Design supply temperature & 55 (35) & \textdegree C\\
+T^{\mathrm{pin}} & Heating-curve end point, $T^{\mathrm{sup}}=T^{\mathrm{amb}}$ & 20 & \textdegree C\\
+\beta_2,\beta_0,\beta_1 & Population COP coefficients, all-data fit [3] & Table~\ref{tab:beta} & --\\
+\Delta T^{\min},\Delta T^{\max} & Fitted lift range of the COP curve [1] & 10.9, 77 & K\\
+T_j,\ h_j & Bin temperature and hours, EN 14825 Average [4] & Table~\ref{tab:bins} & \textdegree C, h\\
+T^{\mathrm{des,EN}} & Design temperature of the Average zone [4] & $-10$ & \textdegree C\\
+T^{\mathrm{bal}} & Balance point of the part-load ratio [4] & 16 & \textdegree C\\
+\mathrm{SCOP}^{\mathrm{tgt}} & Target SCOP, Average zone, 55\,\textdegree C & Table~\ref{tab:alpha} & --\\
+f^{\mathrm{field}} & Field-performance factor (Section~\ref{sec:field}) & 0.8 & --\\
+\mathrm{COP}_{s,t} & Output: hourly COP of \texttt{HP\_air} at site $s$ & profile & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Step 1: heating curve}
+Linear from $(T^{\mathrm{des}}_s, T^{\mathrm{sup,des}})$ to $(T^{\mathrm{pin}}, T^{\mathrm{pin}})$, clamped ([1], Step~1; implementation \texttt{linear\_curve} in [3]):
+\begin{align}
+T^{\mathrm{sup}}_{s,t} &= \min\Big\{T^{\mathrm{sup,des}},\ \max\Big\{T^{\mathrm{pin}},\ T^{\mathrm{pin}} + \big(T^{\mathrm{sup,des}}-T^{\mathrm{pin}}\big)\frac{T^{\mathrm{pin}}-T^{\mathrm{amb}}_{s,t}}{T^{\mathrm{pin}}-T^{\mathrm{des}}_s}\Big\}\Big\} && \text{[\textdegree C]} \label{eq:Tsup}\\
+\Delta T_{s,t} &= \min\big\{\Delta T^{\max},\ \max\{\Delta T^{\min},\ T^{\mathrm{sup}}_{s,t} - T^{\mathrm{amb}}_{s,t}\}\big\} && \text{[K]} \label{eq:dT}
+\end{align}
+Clamp in Eq.~\eqref{eq:dT}: our addition (decided 8 Dec 2026). [3] only floors the lift at 1\,K, where the curve gives COP $=25.3$. With the clamp the COP is held at $\mathrm{COP}^{\mathrm{pop}}(10.9)=8.30$ in mild hours (lift below the fitted range: 316 / 246 / 21 heating hours ($T^{\mathrm{amb}}<16$\,\textdegree C) at ZH / LA / LU, 55\,\textdegree C). The upper bound is never reached (largest lift 63.8\,K). Check against the certificate test points of [3] at 10--12\,K lift: median COP 7.9 (P10 6.6, P90 9.0), so the cap is about 5\,\% above the measured median; the clamp is applied in Step 3 as well.
+
+\section{Step 2: population COP curve}
+\begin{equation}
+\mathrm{COP}^{\mathrm{pop}}(\Delta T) = \max\big\{1,\ \beta_2 + \beta_0 \ln \Delta T + \beta_1 /\sqrt{\Delta T}\big\} \label{eq:pop}
+\end{equation}
+\begin{table}[H]\centering\small
+\begin{tabular}{l r r r l}
+\toprule
+Fit & $\beta_2$ & $\beta_0$ & $\beta_1$ & Use\\
+\midrule
+All data (all climate zones) & 7.2602 & $-1.8528$ & 18.0463 & base\\
+Cold only & 11.7252 & $-2.5819$ & 6.6052 & not used (Colder zone)\\
+\bottomrule
+\end{tabular}
+\caption{Fixed effects of the mixed-effects model \texttt{model\_7\_log\_invsqrt\_mixed} [3]. Fitted to 53,551 deduplicated EN 14825 part-load test points; out-of-sample MAE 0.37 / RMSE 0.55 [1].}\label{tab:beta}
+\end{table}
+
+\section{Step 3: anchoring}
+The shape is evaluated over the Average-zone bins with the zone's own design temperature $T^{\mathrm{des,EN}}$ in both the part-load ratio and the heating curve (as in \texttt{anchoring\_bins} in [3]). $\alpha$ is therefore the same for all sites.
+\begin{align}
+pl_j &= \frac{T_j - T^{\mathrm{bal}}}{T^{\mathrm{des,EN}} - T^{\mathrm{bal}}} && \forall j\in\Jset \label{eq:pl}\\
+\mathrm{SCOP}^{\mathrm{shape}} &= \frac{\sum_{j} h_j\, pl_j}{\sum_{j} h_j\, pl_j / \mathrm{COP}^{\mathrm{pop}}(\Delta T_j)} \label{eq:shape}\\
+\alpha &= f^{\mathrm{field}}\, \mathrm{SCOP}^{\mathrm{tgt}} / \mathrm{SCOP}^{\mathrm{shape}} \label{eq:alpha}
+\end{align}
+where $\Delta T_j$ follows from Eqs.~\eqref{eq:Tsup}--\eqref{eq:dT} with $T^{\mathrm{amb}}=T_j$ and $T^{\mathrm{des}}=T^{\mathrm{des,EN}}$.
+Eq.~\eqref{eq:alpha} is the closed form of [3] (\texttt{solve\_alpha\_floor\_aware}); it holds because $\alpha\,\mathrm{COP}^{\mathrm{pop}}>1$ in all bins (minimum 1.76 at $-10$\,\textdegree C, 55\,\textdegree C). $\mathrm{SCOP}^{\mathrm{shape}}=3.4124$ (55\,\textdegree C) and 4.7389 (35\,\textdegree C). Check: the same calculation on the Colder bins gives 3.1637 and 4.2494, identical to \texttt{scop\_climate\_gap\_summary.json} in [3].
+
+\begin{table}[H]\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l *{13}{r}}
+\toprule
+$T_j$ [\textdegree C] & $-10$ & $-9$ & $-8$ & $-7$ & $-6$ & $-5$ & $-4$ & $-3$ & $-2$ & $-1$ & 0 & 1 & 2\\
+$h_j$ [h] & 1 & 25 & 23 & 24 & 27 & 68 & 91 & 89 & 165 & 173 & 240 & 280 & 320\\
+\midrule
+$T_j$ [\textdegree C] & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 & 14 & 15\\
+$h_j$ [h] & 357 & 356 & 303 & 330 & 326 & 348 & 335 & 315 & 215 & 169 & 151 & 105 & 74\\
+\bottomrule
+\end{tabular}
+\caption{EN 14825 Average-zone bins, Reg.\ (EU) 811/2013, Annex VII, Table 12 [4]; 4,910\,h. Identical to \texttt{BIN\_DATA} in [3].}\label{tab:bins}
+\end{table}
+
+\paragraph{Target SCOP.} Declared SCOP (\texttt{reported\_scop}) in \texttt{scop\_batch\_airwater\_complete.csv} [3], restricted to the deduplicated products of the training set (unique manufacturer, subtype and model in \texttt{cop\_training\_data.csv}; duplicates = rebranded units with identical test data). Check: Colder zone, 55\,\textdegree C gives 3.03 / 2.86 / 2.73 (median / P25 / P10); [2] reports 3.03 / 2.87 / 2.73.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{l r r r r r r r}
+\toprule
+Average zone & $n$ & median & P25 & P10 & $\alpha_{\mathrm{med}}$ & $\alpha_{\mathrm{P25}}$ & $\alpha_{\mathrm{P10}}$\\
+\midrule
+55\,\textdegree C (base) & 3,244 & 3.41 & 3.28 & 3.20 & \textbf{0.999} & 0.961 & 0.938\\
+35\,\textdegree C (retrofit) & 3,279 & 4.62 & 4.47 & 4.19 & 0.975 & 0.943 & 0.884\\
+\bottomrule
+\end{tabular}
+\caption{Target SCOP statistics and $\alpha$ at certified level (Eq.~\eqref{eq:alpha} with $f^{\mathrm{field}}=1$). Base: $\alpha = 0.8 \times 0.999 = 0.799$.}\label{tab:alpha}
+\end{table}
+
+\section{Model input: hourly COP}
+\begin{equation}
+\mathrm{COP}_{s,t} = \max\big\{1,\ \alpha\, \mathrm{COP}^{\mathrm{pop}}(\Delta T_{s,t})\big\} \qquad \forall s\in\Sset,\ t\in\Tset \label{eq:cop}
+\end{equation}
+with $\Delta T_{s,t}$ from Eqs.~\eqref{eq:Tsup}--\eqref{eq:dT} and the site $T^{\mathrm{des}}_s$. Range (base, $f^{\mathrm{field}}=0.8$): ZH 1.45--6.64, LA 1.55--6.64, LU 1.76--6.64; the minimum is at $T^{\mathrm{des}}_s$. The floor of 1 is never active.
+
+\section{Field-performance factor}\label{sec:field}
+Certificates are laboratory values; installed systems perform lower (sizing, hydraulics, controls, cycling). [1] and [2] keep this as a separate, labelled factor applied to the target SCOP before Step~3 (Eq.~\eqref{eq:alpha}). Values from field evidence, relative to the certified median 3.41:
+\begin{itemize}
+\item O'Hegarty et al.\ [5]: mean in-use SPF 2.59 over 378 air-to-water heat pumps (mostly UK, RHPP trial 2013--15) $\Rightarrow$ 0.76. Their single matched case: 2.49 vs rated 4.12 $\Rightarrow$ 0.60.
+\item Brudermueller et al.\ [6]: 612 air-source heat pumps (one manufacturer, DE/NL/AT, 2021--23), SCOP$_{\mathrm{real}}$ lower quartile 3.17 $\Rightarrow$ 0.93; median under real heating curves 3.72. Upper bound: their SCOP is an arithmetic mean of COP (their Eq.~6), which overstates the EN~14825 value.
+\end{itemize}
+$f^{\mathrm{field}} = 0.8$ is a round value within 0.76--0.93, toward the older and larger field sample. It gives a seasonal COP of 2.8--2.9 at the three sites (degree-hour weighted) (55\,\textdegree C). It scales all hours equally, so it changes the level, not the hourly contrast.
+
+\section{Output to ehubx}
+8760 values $\mathrm{COP}_{s(h),t}$ per hub in \path{inputs/basic/profiles/hp_cop.csv}, \texttt{profile\_key} \texttt{cop}, referenced by \texttt{heatpump\_params: profile\_path} of \texttt{HP\_air}. With \texttt{cop} given, ehubx does not compute the Carnot COP (\texttt{cop\_factor}, \texttt{temp\_heat\_in}), so \texttt{write\_hp\_source\_temperature} is no longer used for \texttt{HP\_air}. ehubx then sets heat output $=\mathrm{COP}_t\cdot$ electricity input. Checked: \path{parser/hp_tech_parser.py} (key \texttt{cop}, dimensionless unit; also on d436c9b) and \path{data/hp_tech_data.py}, \texttt{get\_cop} (profile first, Carnot only as fallback), ehubx 2.3.1.
+
+\section{Sensitivities}
+\begin{itemize}
+\item \textbf{Product quality}: $\alpha_{\mathrm{P25}}=0.961$ (sensitivity), $\alpha_{\mathrm{P10}}=0.938$ (stress test) [2].
+\item \textbf{Retrofit}: $T^{\mathrm{sup,des}}=35$\,\textdegree C with $\alpha=0.975$ (together with the retrofit heat demand of spec 01).
+\item \textbf{Certified level}: $f^{\mathrm{field}}=1$ (no field losses).
+\item \textbf{Design temperature}: base = weather-file minimum (decided 8 Dec 2026), consistent with the design heating load of spec 01 (Eq.~QHmax). SIA 2028 design outdoor temperature = optional sensitivity \tocheck{(SIA 2028 not accessed)}.
+\end{itemize}
+
+\section{Data handling (public repository)}
+The Zenodo deposit [3] (CC BY 4.0) is \textbf{not} committed. The code hard-codes only the three coefficients (Table~\ref{tab:beta}), the 26 bins (Table~\ref{tab:bins}) and the target SCOP values (Table~\ref{tab:alpha}), each with a source comment. The target values are computed once from [3] on the local copy; the script for that is not committed.
+
+\section{Limitations}
+\begin{itemize}
+\item Population average, not a real product. Field losses as one constant factor, not resolved by hour (e.g.\ cycling at low load).
+\item No capacity derating: the heat pump delivers its sized capacity at every temperature. Possible refinement: ehubx heat-pump \texttt{availability} profile ($\dot Q_t \le a_t\cdot$ capacity).
+\item No backup heater split (Step 4) and no operating limit (TOL).
+\item Average-zone anchoring for all sites, including Lugano (closer to the Warmer zone). This affects only $\alpha$; the hourly shape uses local weather.
+\item Lifts below 10.9\,K are clamped (Eq.~\eqref{eq:dT}).
+\end{itemize}
+
+\section{Sources}
+\begin{enumerate}
+\item[{[1]}] K.-V. V\~osa, A. Mikola, J. Kurnitski, R. Simson, Four-step conversion of a declared seasonal coefficient of performance into hourly, capacity-aware coefficient-of-performance profiles for certified air-to-water heat pumps, \emph{MethodsX} 17 (2026) 104120, \url{https://doi.org/10.1016/j.mex.2026.104120}.
+\item[{[2]}] K.-V. V\~osa, A. Mikola, J. Kurnitski, R. Simson, preprint (not peer reviewed), SSRN 7100226, \url{https://ssrn.com/abstract=7100226}.
+\item[{[3]}] V\~osa et al., European Heat Pump Keymark population dataset and COP models for cold-climate building simulation, Zenodo, \url{https://doi.org/10.5281/zenodo.20627396} (CC BY 4.0).
+\item[{[4]}] Commission Regulation (EU) No 811/2013, Annex VII, Table 12; EN 14825.
+\item[{[5]}] R. O'Hegarty, O. Kinnane, D. Lennon, S. Colclough, Air-to-water heat pumps: review and analysis of the performance gap between in-use and product rated performance, \emph{Renew.\ Sustain.\ Energy Rev.} 155 (2022) 111887, \url{https://doi.org/10.1016/j.rser.2021.111887}.
+\item[{[6]}] T. Brudermueller, U. Potthoff, E. Fleisch, F. Wortmann, T. Staake, Estimation of energy efficiency of heat pumps in residential buildings using real operation data, \emph{Nat.\ Commun.} 16 (2025) 2834, \url{https://doi.org/10.1038/s41467-025-58014-y}.
+\end{enumerate}
+
+\end{document}

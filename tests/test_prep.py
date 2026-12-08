@@ -275,3 +275,53 @@ def test_monthly_multiplier_as_cea():
     assert s["occ"].max() == pytest.approx(0.8 * 1.0)  # CEA office occupancy peak = 1
     assert s["app"].min() == pytest.approx(0.1)  # night base load unchanged
     assert s[["chi_H", "chi_C"]].isin([0.0, 1.0]).all().all()  # modes not scaled
+
+
+# --- spec 05: hourly COP of the air-source heat pump --------------------------
+def test_en14825_average_bins():
+    assert prep.EN14825_AVERAGE_BINS.sum() == 4910
+    assert prep.EN14825_AVERAGE_BINS.index[0] == -10 and prep.EN14825_AVERAGE_BINS.index[-1] == 15
+
+
+def test_heating_curve_end_points():
+    T = prep.heating_curve([-20.0, -8.8, 6.0, 20.0, 30.0], T_design_C=-8.8)
+    assert np.allclose(T, [55.0, 55.0, 20.0 + 35.0 * 14.0 / 28.8, 20.0, 20.0])
+
+
+def test_lift_clamped_to_fitted_range():
+    dT = prep.hp_lift([-8.8, 16.0, 25.0], T_design_C=-8.8)
+    assert dT[0] == pytest.approx(63.8)
+    assert dT[1] == prep.DT_MIN_K and dT[2] == prep.DT_MIN_K
+
+
+def test_scop_shape_matches_authors():
+    # Colder bins reproduce scop_climate_gap_summary.json of the deposit (3.1637 / 4.2494);
+    # here the Average-zone values of spec 05.
+    assert prep.scop_shape(55.0) == pytest.approx(3.4124, abs=1e-4)
+    assert prep.scop_shape(35.0) == pytest.approx(4.7389, abs=1e-4)
+
+
+def test_alpha_reproduces_target_scop():
+    # alpha * COP_pop over the bins gives f_field * SCOP_target (floor inactive)
+    for T_sup in (55.0, 35.0):
+        a = prep.cop_alpha(T_sup, "median", f_field=1.0)
+        assert a * prep.scop_shape(T_sup) == pytest.approx(prep.SCOP_TARGET[T_sup]["median"])
+    assert prep.cop_alpha() == pytest.approx(0.8 * 3.41 / 3.4124, abs=1e-4)
+
+
+def test_hp_air_cop_zurich():
+    cop = prep.hp_air_cop("SMA")
+    assert list(cop.index) == list(range(1, 8761))
+    assert cop.min() == pytest.approx(1.45, abs=0.01)  # at T_design = -8.8 degC
+    assert cop.max() == pytest.approx(6.64, abs=0.01)  # at the lift clamp
+    assert cop.min() > 1.0  # floor never active in the base case
+
+
+def test_write_hp_cop(tmp_path):
+    path = tmp_path / "hp_cop.csv"
+    hps = [("S1", "H_ZH", "HP_air", "SMA"), ("S1", "H_LU", "HP_air", "LUG")]
+    prep.write_hp_cop(path, hps)
+    lines = path.read_text().splitlines()
+    assert lines[3] == "profile_key,cop,cop"
+    assert lines[4] == "unit,1,1"
+    assert len(lines) == 5 + 8760

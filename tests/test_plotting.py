@@ -16,17 +16,22 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
     monkeypatch.setattr(plotting, "SITE_ENCODING", encoding)
     plotting.main(out=tmp_path)
     names = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.png"))
+    # grid CO2 needs the git-ignored Electricity Maps files: only there if fetched
+    names = [n for n in names if not n.startswith("01_inputs/grid_co2/")]
     v = prep.BASE_VARIANT
     expected = [f"01_inputs/weather/{v}/{k}.png" for k in ("air_temperature", "ghi", "mean_days")]
     expected += ["00_style/palette_colormaps.png", "00_style/palette_semantic.png"]
-    expected += [f"01_inputs/heat_demand/{v}/{k}.png" for k in (
+    heat = f"{v}_{prep.HEAT_MODEL}"  # one folder per building model (main())
+    expected += [f"01_inputs/heat_demand/{heat}/{k}.png" for k in (
         "energy_balance", "monthly_demand", "typical_weeks_zurich", "sensitivity_heating_zurich",
-        "model_comparison_zurich", "energy_signature_zurich", "load_duration_zurich",
-        "carpet_heating_zurich")]
-    expected += [f"01_inputs/heat_demand/{v}/annual_demand_{s}.png" for s in ("S1", "S2", "S3")]
+        "energy_signature_zurich", "load_duration_zurich", "carpet_heating_zurich")]
+    expected += [f"01_inputs/heat_demand/{v}/model_comparison_zurich.png"]
+    expected += [f"01_inputs/heat_demand/{heat}/annual_demand_{s}.png" for s in ("S1", "S2", "S3")]
     expected += [f"01_inputs/electricity_demand/{k}.png" for k in ("electricity_week",)]
     expected += [f"01_inputs/electricity_prices/{k}.png" for k in (
         "price_components", "price_week", "demand_charge_S1_zurich")]
+    expected += [f"01_inputs/hp_cop/{v}/{k}.png" for k in (
+        "cop_hourly", "cop_carpet_zurich", "cop_sensitivities")]
     assert names == sorted(expected)
     assert (tmp_path / "03_report").is_dir()
 

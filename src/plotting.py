@@ -67,6 +67,9 @@ PLOT_PRICE_WEEK = True  # spec 03: hourly import price over one week, local time
 PLOT_DEMAND_CHARGE = True  # spec 03: demand charge on the monthly peak, S1 Zurich estimate
 PLOT_GRID_CO2_YEARS = True  # spec 04: grid CO2 intensity, monthly mean and spread per year (needs EM files)
 GRID_CO2_COMPARE_YEARS = (2024, 2025, 2026)  # years in the comparison; missing files are skipped
+PLOT_COP_HOURLY = True  # spec 05: hourly COP of HP_air over the year, one panel per site
+PLOT_COP_CARPET = True  # spec 05: COP carpet (day of year x hour of day), Zurich
+PLOT_COP_SENSITIVITY = True  # spec 05: seasonal COP, base vs sensitivities, per site
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -1099,6 +1102,116 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
             "mix; spec 04. Raw years before the weekday shift; dashed = model input.", top=0.93)
 
 # =====================================================================
+# AIR-SOURCE HEAT PUMP COP (spec 05)
+# =====================================================================
+
+
+def _cop_footnote(variant: str) -> str:
+    return (
+        "Spec 05: Võsa et al. (2026) population COP, anchored to the Keymark median SCOP "
+        f"{prep.SCOP_TARGET[prep.T_SUP_DESIGN_C][prep.SCOP_STATISTIC]} (EN 14825 Average), "
+        f"f_field {prep.F_FIELD}, {prep.T_SUP_DESIGN_C:.0f} °C heating curve, T_design = coldest hour.\n"
+        f"Weather: MeteoSwiss {variant}. Shown in local time."
+    )
+
+
+def _cop_local(site: str, variant: str, **kw) -> pd.Series:
+    """Hourly COP of HP_air (prep.hp_air_cop) on local time, MODEL_YEAR only, tz-naive."""
+    station = prep.SITE_STATIONS[site]
+    c = prep.hp_air_cop(station, variant, **kw)
+    t = prep.load_meteoswiss(station, variant)["time_utc"].dt.tz_convert(prep.LOCAL_TZ)
+    c.index = pd.DatetimeIndex(t)
+    return c[c.index.year == prep.MODEL_YEAR].tz_localize(None)
+
+
+def plot_cop_hourly(variant: str, out: Path) -> None:
+    """Hourly COP over the year, one panel per site (same y axis).
+
+    Check: lowest COP in the coldest hours (= T_design), flat top in summer =
+    lift clamp (Eq. dT), day/night swings in spring and autumn.
+    """
+    print("Plotting: HP_air COP, hourly …")
+    sites = ["Zurich", "Lausanne", "Lugano"]  # dark -> light
+    fig, axes = plt.subplots(len(sites), 1, figsize=(11, 9), sharex=True, sharey=True)
+    for ax, site in zip(axes, sites):
+        c = _cop_local(site, variant)
+        ax.plot(c.index, c.values, color=ec.SITE[site], lw=0.4)
+        ax.set_ylabel(f"{_site_label(site)}\nCOP [–]")
+        ax.text(0.005, 0.95, f"min {c.min():.2f}, mean {c.mean():.2f}", transform=ax.transAxes,
+                va="top", fontsize=8, color=ec.TEXT_LIGHT)
+        _fmt_annual_ax(ax)
+        ax.set_ylim(0, 8)
+    axes[0].set_title("COP of HP_air, hourly", loc="left", fontweight="bold")
+    _finish(fig, out, "cop_hourly", _cop_footnote(variant)
+            + f" Flat top = lift clamp ({prep.DT_MIN_K} K).", top=0.97)
+
+
+def plot_cop_carpet(variant: str, out: Path, site: str = "Zurich") -> None:
+    """COP carpet: day of year (x) x hour of day (y).
+
+    Check: dark = cold hours (low COP); the brighter afternoons show the
+    day/night contrast that load shifting can use.
+    """
+    print("Plotting: HP_air COP, carpet …")
+    c = _cop_local(site, variant)
+    grid = (pd.DataFrame({"day": c.index.dayofyear, "hour": c.index.hour, "v": c.to_numpy()})
+            .pivot_table(index="hour", columns="day", values="v"))
+    cmap = LinearSegmentedColormap.from_list(
+        "cop", [ec.with_lightness(ec.SITE[site], 0.25, 0.9), ec.SITE[site],
+                ec.SITE["Lugano"], ec.with_lightness(ec.SITE["Lugano"], 0.97, 0.10)])
+    fig, ax = plt.subplots(figsize=(11, 3.8))
+    im = ax.pcolormesh(grid.columns, grid.index, grid.to_numpy(), cmap=cmap, shading="nearest")
+    fig.colorbar(im, ax=ax, pad=0.01, label="COP [–]")
+    starts = pd.date_range(f"{prep.MODEL_YEAR}-01-01", periods=12, freq="MS")
+    ax.set_xticks(starts.dayofyear, [d.strftime("%b") for d in starts])
+    ax.set_yticks([0, 6, 12, 18, 23])
+    ax.set_ylabel("hour of day")
+    ax.tick_params(length=0)
+    ax.set_title(f"COP of HP_air, {_site_label(site)}", loc="left", fontweight="bold")
+    _finish(fig, out, f"cop_carpet_{site.lower()}", _cop_footnote(variant), top=0.97)
+
+
+COP_SENSITIVITIES = [  # (label, keyword arguments of prep.hp_air_cop), spec 05 "Sensitivities"
+    ("Base", {}),
+    ("P25", {"statistic": "P25"}),
+    ("P10 (stress)", {"statistic": "P10"}),
+    ("f_field 1.0", {"f_field": 1.0}),
+    ("35 °C supply", {"T_sup_design_C": 35.0}),
+]
+
+
+def plot_cop_sensitivity(variant: str, out: Path) -> None:
+    """Seasonal COP of HP_air per site, base vs the spec 05 sensitivities.
+
+    Seasonal COP = sum(w) / sum(w / COP_t) over hours below 16 °C, weights
+    w = degree-hours (16 °C - T_amb): a proxy for heat demand, independent of
+    the scenario. One sensitivity at a time.
+    """
+    print("Plotting: HP_air COP, sensitivities …")
+    sites = ["Zurich", "Lausanne", "Lugano"]
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    width = 0.8 / len(sites)
+    for i, site in enumerate(sites):
+        station = prep.SITE_STATIONS[site]
+        T = prep.load_meteoswiss(station, variant)["T_amb_degC"]
+        heat = T < prep.T_BAL_C
+        w = prep.T_BAL_C - T[heat]
+        vals = [w.sum() / (w / prep.hp_air_cop(station, variant, **kw)[heat]).sum()
+                for _, kw in COP_SENSITIVITIES]
+        x = np.arange(len(COP_SENSITIVITIES)) + (i - (len(sites) - 1) / 2) * width
+        ax.bar(x, vals, width, color=ec.SITE[site], label=_site_label(site), zorder=2)
+        for xi, v in zip(x, vals):
+            ax.text(xi, v + 0.03, f"{v:.2f}", ha="center", fontsize=7)
+    ax.set_xticks(np.arange(len(COP_SENSITIVITIES)), [n for n, _ in COP_SENSITIVITIES])
+    ax.set_ylabel("seasonal COP [–]")
+    ax.set_title("Seasonal COP of HP_air: base vs sensitivities", loc="left", fontweight="bold")
+    ax.legend(frameon=False, fontsize=8)
+    _fmt_ax(ax)
+    _finish(fig, out, "cop_sensitivities", _cop_footnote(variant)
+            + " Weights: degree-hours below 16 °C (proxy for heat demand).", top=0.97)
+
+
+# =====================================================================
 # MAIN
 # =====================================================================
 
@@ -1124,6 +1237,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     elec_dir = figure_dir(out, "01_inputs", "electricity_demand")
     price_dir = figure_dir(out, "01_inputs", "electricity_prices")
     co2_dir = figure_dir(out, "01_inputs", "grid_co2")
+    cop_dir = figure_dir(out, "01_inputs", "hp_cop", variant)
     figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
@@ -1166,6 +1280,12 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_demand_charge(price_dir)
         if PLOT_GRID_CO2_YEARS:
             plot_grid_co2_years(co2_dir)
+        if PLOT_COP_HOURLY:
+            plot_cop_hourly(variant, cop_dir)
+        if PLOT_COP_CARPET:
+            plot_cop_carpet(variant, cop_dir)
+        if PLOT_COP_SENSITIVITY:
+            plot_cop_sensitivity(variant, cop_dir)
 
     print("\nAll done.")
 

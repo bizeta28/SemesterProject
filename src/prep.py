@@ -1092,6 +1092,111 @@ def write_hp_cop(
 
 
 # --------------------------------------------------------------------------- #
+# Chiller EER (spec 06, docs/formulation/inputs/06_chiller_eer)                #
+# --------------------------------------------------------------------------- #
+# Source: PNNL Copper 0.3.0 (copper-bem), copper/data/chiller_curves.json.
+# Copyright (c) 2022, Pacific Northwest National Laboratory. BSD 2-Clause License.
+# Filter (spec Step 1): condenser_type "air", model "ect_lwt", ref_cap < 150 ton,
+# EIR-f-T in SI units, x-range contains 7 degC, y_min <= 10.5 degC -> 16 units.
+# Values below = s_i(T) = EIR_i(7, 35) / EIR_i(7, T) (spec Eq. si), then median /
+# P25 / P75 over the 16 units (spec Eq. s), computed once; library file and
+# extraction script are not committed (spec "Data handling").
+T_CHW_C = 7.0  # chilled-water supply temperature, LT network 7/14 [degC]
+T_CHILLER_LO_C, T_CHILLER_HI_C = 10.0, 46.1  # validity range of the 16 curves [degC]; s held outside
+CHILLER_SHAPE_T_C = np.array([*range(10, 47), 46.1], dtype=float)  # grid [degC]
+CHILLER_SHAPE = {  # s(T) [-], = 1 at 35 degC
+    "median": np.array([  # base (spec Table shape)
+        1.8839, 1.8538, 1.8218, 1.7881, 1.7531, 1.7169, 1.6787, 1.6410, 1.6061, 1.5669,
+        1.5277, 1.4885, 1.4496, 1.4110, 1.3728, 1.3352, 1.2982, 1.2619, 1.2264, 1.1921,
+        1.1583, 1.1251, 1.0926, 1.0608, 1.0299, 1.0000, 0.9711, 0.9430, 0.9159, 0.8896,
+        0.8642, 0.8395, 0.8157, 0.7926, 0.7704, 0.7488, 0.7280, 0.7260]),
+    "P25": np.array([  # sensitivity "shape spread" (optional)
+        1.7065, 1.6992, 1.6935, 1.6756, 1.6502, 1.6238, 1.5974, 1.5697, 1.5406, 1.5104,
+        1.4793, 1.4474, 1.4148, 1.3806, 1.3468, 1.3131, 1.2796, 1.2464, 1.2136, 1.1813,
+        1.1495, 1.1183, 1.0877, 1.0578, 1.0285, 1.0000, 0.9688, 0.9386, 0.9094, 0.8812,
+        0.8539, 0.8276, 0.8022, 0.7777, 0.7540, 0.7312, 0.7093, 0.7071]),
+    "P75": np.array([  # sensitivity "shape spread" (optional)
+        1.9018, 1.8781, 1.8513, 1.8218, 1.7898, 1.7556, 1.7196, 1.6822, 1.6436, 1.6042,
+        1.5628, 1.5237, 1.4830, 1.4424, 1.4020, 1.3618, 1.3222, 1.2831, 1.2447, 1.2071,
+        1.1703, 1.1344, 1.0994, 1.0653, 1.0322, 1.0000, 0.9722, 0.9451, 0.9187, 0.8930,
+        0.8680, 0.8438, 0.8202, 0.7975, 0.7758, 0.7548, 0.7345, 0.7325]),
+}
+CHILLER_SHAPE_SOURCE = "median"  # base; sensitivities "P25", "P75" (optional), "fiorentini"
+# Rated full-load EER (full_eff, AHRI 550/590: 6.7 degC water, 35 degC air) of the
+# same 16 units (spec Step 3): median 3.04 (base), P25 2.96 (sensitivity).
+EER_RATED = {"median": 3.04, "P25": 2.96}
+EER_STATISTIC = "median"  # base; sensitivity "P25"
+F_FIELD_CHILLER = F_FIELD  # 0.8, carried over from spec 05 (no chiller field study); sensitivity 1.0
+# Fiorentini et al. 2023, Eq. 13 (shape sensitivity): constant exergy efficiency,
+# condensing at T_amb + 10 K, evaporating at T_chw.
+DT_CH_AIR_K = 10.0  # air-side temperature difference [K]
+
+
+def chiller_shape(T_amb_C, source: str = CHILLER_SHAPE_SOURCE) -> np.ndarray:
+    """EER shape s(T) [-], = 1 at 35 degC, T clamped to [10, 46.1] degC (spec Step 2).
+
+    ``source``: "median" (base), "P25"/"P75" (shape spread) or "fiorentini"
+    (Eq. 13 of Fiorentini et al. 2023, normalised at 35 degC, same clamp).
+    """
+    T = np.clip(np.asarray(T_amb_C, dtype=float), T_CHILLER_LO_C, T_CHILLER_HI_C)
+    if source == "fiorentini":
+        # COP = 0.5 T_chw / (T + dT - T_chw) in K; normalising at 35 degC cancels 0.5 T_chw
+        return (35.0 + DT_CH_AIR_K - T_CHW_C) / (T + DT_CH_AIR_K - T_CHW_C)
+    return np.interp(T, CHILLER_SHAPE_T_C, CHILLER_SHAPE[source])
+
+
+def chiller_eer(
+    station: str,
+    variant: str = BASE_VARIANT,
+    statistic: str = EER_STATISTIC,
+    f_field: float = F_FIELD_CHILLER,
+    shape: str = CHILLER_SHAPE_SOURCE,
+) -> pd.Series:
+    """Hourly EER of the air-cooled chiller at one site [-], t = 1..8760, spec Eq. eer.
+
+    EER_t = f_field * EER_rated * s(T_amb,t). Base: 0.8 * 3.04 * s(T):
+    2.43 at 35 degC, 4.58 at or below 10 degC.
+    """
+    T_amb = load_meteoswiss(station, variant)["T_amb_degC"]
+    eer = f_field * EER_RATED[statistic] * chiller_shape(T_amb, shape)
+    return pd.Series(np.round(eer, 4), index=T_amb.index, name="eer")
+
+
+def write_chiller_eer(
+    path: Path,
+    chillers: list[tuple[str, str, str, str]],
+    variant: str = BASE_VARIANT,
+    statistic: str = EER_STATISTIC,
+    f_field: float = F_FIELD_CHILLER,
+    shape: str = CHILLER_SHAPE_SOURCE,
+) -> pd.DataFrame:
+    """Write the ehubx conversion-efficiency profile with the chiller EER (spec 06, "Output to ehubx").
+
+    ``chillers`` lists (stage_id, tech_id, ec_id, station); ec_id = cooling
+    output carrier. ehubx keys this file by (stage, tech, ec), not by hub, so
+    each site needs its own chiller tech id. In techs.yaml (type: conversion,
+    input electricity), the cooling output's ``out_eff`` points to this file.
+    Unit = output unit / input unit (ehubx 2.3.1, conv_tech_parser._parse_out_eff).
+    """
+    columns = {}
+    for s, x, e, station in chillers:
+        columns[(s, x, e)] = chiller_eer(station, variant, statistic, f_field, shape)
+    values = pd.DataFrame(columns)
+    n = len(chillers)
+    _write_ehubx_csv(
+        path,
+        {
+            "stage_id": [c[0] for c in chillers],
+            "tech_id": [c[1] for c in chillers],
+            "ec_id": [c[2] for c in chillers],
+            "unit": ["kW/kW"] * n,
+        },
+        values,
+    )
+    return values
+
+
+# --------------------------------------------------------------------------- #
 # Electricity import prices (spec 03,                                          #
 # docs/formulation/inputs/03_electricity_prices)                               #
 # --------------------------------------------------------------------------- #

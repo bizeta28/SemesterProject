@@ -325,3 +325,41 @@ def test_write_hp_cop(tmp_path):
     assert lines[3] == "profile_key,cop,cop"
     assert lines[4] == "unit,1,1"
     assert len(lines) == 5 + 8760
+
+
+# --- chiller EER (spec 06) ---------------------------------------------------
+def test_chiller_shape_table():
+    assert prep.chiller_shape(35.0) == pytest.approx(1.0)
+    # spec Table shape
+    for T, s in [(10, 1.884), (20, 1.528), (30, 1.158), (46.1, 0.726)]:
+        assert prep.chiller_shape(T) == pytest.approx(s, abs=1e-3)
+    # held constant outside [10, 46.1] degC
+    assert prep.chiller_shape(-5.0) == prep.chiller_shape(10.0)
+    assert prep.chiller_shape(50.0) == prep.chiller_shape(46.1)
+    # spread brackets the median
+    for T in prep.CHILLER_SHAPE_T_C:
+        assert prep.chiller_shape(T, "P25") <= prep.chiller_shape(T) <= prep.chiller_shape(T, "P75")
+
+
+def test_chiller_shape_fiorentini():
+    # Eq. 13 normalised at 35 degC: (35 + 10 - 7) / (T + 10 - 7)
+    assert prep.chiller_shape(35.0, "fiorentini") == pytest.approx(1.0)
+    assert prep.chiller_shape(20.0, "fiorentini") == pytest.approx(38 / 23)
+
+
+def test_chiller_eer_zurich():
+    eer = prep.chiller_eer("SMA")
+    assert list(eer.index) == list(range(1, 8761))
+    assert eer.max() == pytest.approx(0.8 * 3.04 * 1.8839, abs=1e-3)  # T_amb <= 10 degC
+    assert eer.min() > 0.8 * 3.04  # max T_amb 34.1 degC < 35 degC
+
+
+def test_write_chiller_eer(tmp_path):
+    path = tmp_path / "chiller_eer.csv"
+    chs = [("S1", "CH_ZH", "COOL_LT", "SMA"), ("S1", "CH_LU", "COOL_LT", "LUG")]
+    prep.write_chiller_eer(path, chs)
+    lines = path.read_text().splitlines()
+    assert lines[0] == "stage_id,S1,S1"
+    assert lines[1] == "tech_id,CH_ZH,CH_LU"
+    assert lines[3] == "unit,kW/kW,kW/kW"
+    assert len(lines) == 4 + 8760

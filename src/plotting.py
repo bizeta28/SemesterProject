@@ -70,6 +70,9 @@ GRID_CO2_COMPARE_YEARS = (2024, 2025, 2026)  # years in the comparison; missing 
 PLOT_COP_HOURLY = True  # spec 05: hourly COP of HP_air over the year, one panel per site
 PLOT_COP_CARPET = True  # spec 05: COP carpet (day of year x hour of day), Zurich
 PLOT_COP_SENSITIVITY = True  # spec 05: seasonal COP, base vs sensitivities, per site
+PLOT_EER_HOURLY = True  # spec 06: hourly chiller EER over the year, one panel per site
+PLOT_EER_SHAPE = True  # spec 06: EER shape s(T): median, P25-P75 band, Fiorentini Eq. 13
+PLOT_EER_SENSITIVITY = True  # spec 06: seasonal EER, base vs sensitivities, per site
 
 # How sites are told apart in line plots, besides lightness:
 #   "extremes"  marker at each line's max and min (filled / ring / half), legend
@@ -1212,6 +1215,142 @@ def plot_cop_sensitivity(variant: str, out: Path) -> None:
 
 
 # =====================================================================
+# CHILLER EER (spec 06)
+# =====================================================================
+
+
+def _eer_footnote(variant: str) -> str:
+    return (
+        f"Spec 06: Copper chiller library (PNNL, 16 air-cooled units), median shape s(T), "
+        f"EER_rated {prep.EER_RATED[prep.EER_STATISTIC]} (median), f_field {prep.F_FIELD_CHILLER}, "
+        f"T_chw {prep.T_CHW_C:.0f} °C.\nWeather: MeteoSwiss {variant}. Shown in local time."
+    )
+
+
+# Free-cooling heat exchanger availability: linear ramp, 0 at 10 degC -> 1 at 3 degC
+# (LT supply 7 degC - ~4 K approach; decided 7 Dec 2026, approach 3-6 K = sensitivity).
+# Used here only for shading; the availability profile itself is not yet in prep.
+T_FC_START_C, T_FC_FULL_C = 10.0, 3.0
+
+
+def _t_amb_local(site: str, variant: str) -> pd.Series:
+    """Outdoor air temperature [degC] on local time, MODEL_YEAR only, tz-naive."""
+    w = prep.load_meteoswiss(prep.SITE_STATIONS[site], variant)
+    T = pd.Series(w["T_amb_degC"].to_numpy(),
+                  index=pd.DatetimeIndex(w["time_utc"].dt.tz_convert(prep.LOCAL_TZ)))
+    return T[T.index.year == prep.MODEL_YEAR].tz_localize(None)
+
+
+def _eer_local(site: str, variant: str, **kw) -> pd.Series:
+    """Hourly chiller EER (prep.chiller_eer) on local time, MODEL_YEAR only, tz-naive."""
+    station = prep.SITE_STATIONS[site]
+    e = prep.chiller_eer(station, variant, **kw)
+    t = prep.load_meteoswiss(station, variant)["time_utc"].dt.tz_convert(prep.LOCAL_TZ)
+    e.index = pd.DatetimeIndex(t)
+    return e[e.index.year == prep.MODEL_YEAR].tz_localize(None)
+
+
+def plot_eer_hourly(variant: str, out: Path) -> None:
+    """Hourly chiller EER over the year, one panel per site (same y axis).
+
+    Check: flat top = shape held below 10 °C (free cooling available there),
+    lowest EER on the hottest summer afternoons.
+    """
+    print("Plotting: chiller EER, hourly …")
+    sites = ["Zurich", "Lausanne", "Lugano"]  # dark -> light
+    fig, axes = plt.subplots(len(sites), 1, figsize=(11, 9), sharex=True, sharey=True)
+    for ax, site in zip(axes, sites):
+        e = _eer_local(site, variant)
+        T = _t_amb_local(site, variant)
+        # free-cooling availability ramp (decided 7 Dec 2026; not yet in a spec / prep)
+        partial = (T <= T_FC_START_C) & (T > T_FC_FULL_C)
+        full = T <= T_FC_FULL_C
+        ax.fill_between(T.index, 0, 1, where=partial.to_numpy(), step="mid", lw=0,
+                        color=ec.SITE["Lugano"], alpha=0.35, transform=ax.get_xaxis_transform(),
+                        label=f"free cooling partial ({T_FC_FULL_C:.0f}–{T_FC_START_C:.0f} °C)")
+        ax.fill_between(T.index, 0, 1, where=full.to_numpy(), step="mid", lw=0,
+                        color=ec.SITE["Lausanne"], alpha=0.35, transform=ax.get_xaxis_transform(),
+                        label=f"free cooling full (≤ {T_FC_FULL_C:.0f} °C)")
+        ax.plot(e.index, e.values, color=ec.SITE[site], lw=0.4)
+        ax.set_ylabel(f"{_site_label(site)}\nEER [–]")
+        ax.text(0.005, 0.05, f"min {e.min():.2f}, mean {e.mean():.2f}", transform=ax.transAxes,
+                va="bottom", fontsize=8, color=ec.TEXT_LIGHT)
+        _fmt_annual_ax(ax)
+        ax.set_ylim(0, 5)
+    axes[0].set_title("EER of the air-cooled chiller, hourly", loc="left", fontweight="bold")
+    axes[0].legend(frameon=False, fontsize=8, loc="lower right")
+    _finish(fig, out, "eer_hourly", _eer_footnote(variant)
+            + f" Flat top = shape held below {prep.T_CHILLER_LO_C:.0f} °C. Shaded: free-cooling "
+            f"availability ramp, 0 at {T_FC_START_C:.0f} °C to 1 at {T_FC_FULL_C:.0f} °C.", top=0.97)
+
+
+def plot_eer_shape(variant: str, out: Path) -> None:
+    """EER shape s(T) = EER(T) / EER(35 °C): median (base), P25–P75 band, Fiorentini Eq. 13.
+
+    Check: s = 1 at 35 °C; the band is narrow above 20 °C, where most chiller
+    hours are; Fiorentini is steeper in mild hours (shape sensitivity).
+    """
+    print("Plotting: chiller EER, shape …")
+    T = np.linspace(prep.T_CHILLER_LO_C, prep.T_CHILLER_HI_C, 200)
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    ax.fill_between(T, prep.chiller_shape(T, "P25"), prep.chiller_shape(T, "P75"),
+                    color=ec.SITE["Lugano"], alpha=0.6, lw=0, label="P25–P75 of the 16 units")
+    ax.plot(T, prep.chiller_shape(T), color=ec.SITE["Zurich"], lw=2.2, label="median (base)")
+    ax.plot(T, prep.chiller_shape(T, "fiorentini"), color=ec.TEXT_LIGHT, lw=1.6, ls="--",
+            label="Fiorentini et al. 2023, Eq. 13 (sensitivity)")
+    ax.axvline(35, color=ec.TEXT_LIGHT, lw=0.8, ls=":")
+    ax.set_xlabel("outdoor air temperature [°C]")
+    ax.set_ylabel("s(T) = EER(T) / EER(35 °C) [–]")
+    ax.set_title("Chiller EER shape", loc="left", fontweight="bold")
+    ax.legend(frameon=False, fontsize=8)
+    _fmt_ax(ax)
+    _finish(fig, out, "eer_shape", _eer_footnote(variant)
+            + f" Below {prep.T_CHILLER_LO_C:.0f} °C the shape is held constant.", top=0.95)
+
+
+EER_SENSITIVITIES = [  # (label, keyword arguments of prep.chiller_eer), spec 06 "Sensitivities"
+    ("Base", {}),
+    ("EER_rated P25", {"statistic": "P25"}),
+    ("f_field 1.0", {"f_field": 1.0}),
+    ("Fiorentini shape", {"shape": "fiorentini"}),
+    ("shape P25", {"shape": "P25"}),
+    ("shape P75", {"shape": "P75"}),
+]
+T_COOL_BASE_C = 18.0  # base of the cooling degree-hours used as weights in the seasonal EER plot
+
+
+def plot_eer_sensitivity(variant: str, out: Path) -> None:
+    """Seasonal EER of the chiller per site, base vs the spec 06 sensitivities.
+
+    Seasonal EER = sum(w) / sum(w / EER_t) over hours above 18 °C, weights
+    w = degree-hours (T_amb - 18 °C): a proxy for cooling demand, independent
+    of the scenario. One sensitivity at a time.
+    """
+    print("Plotting: chiller EER, sensitivities …")
+    sites = ["Zurich", "Lausanne", "Lugano"]
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    width = 0.8 / len(sites)
+    for i, site in enumerate(sites):
+        station = prep.SITE_STATIONS[site]
+        T = prep.load_meteoswiss(station, variant)["T_amb_degC"]
+        cool = T > T_COOL_BASE_C
+        w = T[cool] - T_COOL_BASE_C
+        vals = [w.sum() / (w / prep.chiller_eer(station, variant, **kw)[cool]).sum()
+                for _, kw in EER_SENSITIVITIES]
+        x = np.arange(len(EER_SENSITIVITIES)) + (i - (len(sites) - 1) / 2) * width
+        ax.bar(x, vals, width, color=ec.SITE[site], label=_site_label(site), zorder=2)
+        for xi, v in zip(x, vals):
+            ax.text(xi, v + 0.03, f"{v:.2f}", ha="center", fontsize=7)
+    ax.set_xticks(np.arange(len(EER_SENSITIVITIES)), [n for n, _ in EER_SENSITIVITIES])
+    ax.set_ylabel("seasonal EER [–]")
+    ax.set_title("Seasonal EER of the chiller: base vs sensitivities", loc="left", fontweight="bold")
+    ax.legend(frameon=False, fontsize=8)
+    _fmt_ax(ax)
+    _finish(fig, out, "eer_sensitivities", _eer_footnote(variant)
+            + f" Weights: degree-hours above {T_COOL_BASE_C:.0f} °C (proxy for cooling demand).", top=0.97)
+
+
+# =====================================================================
 # MAIN
 # =====================================================================
 
@@ -1238,6 +1377,7 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
     price_dir = figure_dir(out, "01_inputs", "electricity_prices")
     co2_dir = figure_dir(out, "01_inputs", "grid_co2")
     cop_dir = figure_dir(out, "01_inputs", "hp_cop", variant)
+    eer_dir = figure_dir(out, "01_inputs", "chiller_eer", variant)
     figure_dir(out, "03_report")  # for your hand-picked figures
 
     with plt.rc_context(ec.STYLE):
@@ -1286,6 +1426,12 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_cop_carpet(variant, cop_dir)
         if PLOT_COP_SENSITIVITY:
             plot_cop_sensitivity(variant, cop_dir)
+        if PLOT_EER_HOURLY:
+            plot_eer_hourly(variant, eer_dir)
+        if PLOT_EER_SHAPE:
+            plot_eer_shape(variant, eer_dir)
+        if PLOT_EER_SENSITIVITY:
+            plot_eer_sensitivity(variant, eer_dir)
 
     print("\nAll done.")
 

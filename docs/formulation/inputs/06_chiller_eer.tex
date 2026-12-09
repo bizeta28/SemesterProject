@@ -1,0 +1,182 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{xcolor}
+\newcommand{\tocheck}[1]{{\color{red}#1}}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Tset}{\mathcal{T}}
+\newcommand{\Hset}{\mathcal{H}}
+\newcommand{\Sset}{\mathcal{S}}
+\newcommand{\Iset}{\mathcal{I}}
+
+\title{Hourly EER of the Air-Cooled Chiller:\\ Model Formulation}
+\author{Semester Project, Empa UESL}
+\date{Draft, 9 December 2026\\[2pt] {\color{red}\small Red: open decision or not yet verified.}}
+
+\begin{document}
+\maketitle
+
+\section{Approach}
+\begin{itemize}
+\item \textbf{Scope}: EER (cooling output / electricity input) of the air-cooled \texttt{chiller} that supplies the LT network (7/14\,\textdegree C) for building cooling; one hourly profile per site, the same in all scenarios. Not covered: data-centre cooling, the free-cooling heat exchanger (decided 7 Dec 2026), heat pumps.
+\item \textbf{Method}: shape $\times$ level, both from the PNNL Copper chiller library [1].
+  (1) Keep the 16 air-cooled curves valid at our operating point.
+  (2) Shape $s(T)$: median of the curves, each normalised to 1 at 35\,\textdegree C air / 7\,\textdegree C water.
+  (3) Level: median rated EER of the same 16 units (3.04). Because $s=1$ at the rating point, no seasonal bin calculation is needed.
+\item Curves are aggregated, not fitted or tuned (Copper's genetic algorithm is not used).
+\item Field factor $f^{\mathrm{field}}=0.8$, as in spec 05.
+\item Full load only: part-load behaviour is ignored (ehubx efficiency does not depend on load).
+\end{itemize}
+
+\section{Sets}
+\begin{align*}
+\Tset &= \{1,\dots,8760\} &&\text{model hours; } t=1 \text{ is 1 Jan 2027 00:00 UTC}\\
+\Sset &= \{\mathrm{ZH},\mathrm{LU},\mathrm{LA}\} &&\text{sites (stations SMA, LUG, PUY)}\\
+\Hset &= \{1,\dots,9\} &&\text{hubs; } s(h)\in\Sset \text{ is the site of hub } h\\
+\Iset &= \{1,\dots,16\} &&\text{library curves kept by the filter (Table~\ref{tab:curves})}
+\end{align*}
+
+\section{Parameters}
+\begin{table}[H]\centering\small
+\renewcommand{\arraystretch}{1.35}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{$}l<{$} l l l}
+\toprule
+\text{Symbol} & Description & Value & Unit\\
+\midrule
+T^{\mathrm{amb}}_{s,t} & Outdoor air temperature, 2035 DRY (spec 01) & profile & \textdegree C\\
+T^{\mathrm{chw}} & Chilled-water supply temperature, LT network & 7 & \textdegree C\\
+T^{\mathrm{ref}} & Rating outdoor temperature (AHRI 550/590) & 35 & \textdegree C\\
+T^{\mathrm{lo}},\ T^{\mathrm{hi}} & Validity range of the 16 curves in $T^{\mathrm{amb}}$ & 10, 46.1 & \textdegree C\\
+a_{i,1..6} & EIR-f-T coefficients of curve $i$ [1] & library & --\\
+\mathrm{EER}^{\mathrm{rated}} & Rated full-load EER, median of the 16 units & 3.04 & --\\
+f^{\mathrm{field}} & Field-performance factor & 0.8 & --\\
+\mathrm{EER}_{s,t} & Output: hourly EER of \texttt{chiller} at site $s$ & profile & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Step 1: library filter}
+Source: Copper 0.3.0 [1], \path{copper/data/chiller_curves.json} (BSD 2-Clause). Each unit has a bi-quadratic EIR-f-T curve (EnergyPlus form, SI):
+\begin{equation}
+\mathrm{EIR}_i(x,y) = a_{i,1} + a_{i,2}\,x + a_{i,3}\,x^2 + a_{i,4}\,y + a_{i,5}\,y^2 + a_{i,6}\,x\,y \label{eq:eir}
+\end{equation}
+$x$ = leaving chilled-water temperature, $y$ = entering condenser temperature ($=T^{\mathrm{amb}}$ for air-cooled units). EIR = electricity / cooling $= 1/\mathrm{EER}$, relative to the unit's rated value.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{l r}
+\toprule
+Filter & Units left\\
+\midrule
+Air-cooled (all are model \texttt{ect\_lwt}) & 145\\
+Capacity $<150$\,tons ($\approx$527\,kW) & 51\\
+SI units & 51\\
+Valid at $x=7$\,\textdegree C and down to $y\le 10.5$\,\textdegree C & \textbf{16}\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l r r l r r}
+\toprule
+Source code & $n$ & Capacity [kW] & Compressor & Rated COP & Valid $T^{\mathrm{amb}}$ [\textdegree C]\\
+\midrule
+1 & 12 & 69--512 & 8 scroll, 4 screw & 2.87--3.43 & $-1.1$ (one: 10) to 46.1--51.7\\
+2 & 4 & 242--409 & scroll & 2.93--2.96 & 4.4 to 46.1\\
+\bottomrule
+\end{tabular}
+\caption{The 16 kept units (1 ton = 3.517\,kW). What the source codes stand for is documented neither in [1] nor in [2].}\label{tab:curves}
+\end{table}
+
+\section{Step 2: median shape}
+\begin{align}
+s_i(T) &= \frac{\mathrm{EIR}_i(T^{\mathrm{chw}},T^{\mathrm{ref}})}{\mathrm{EIR}_i(T^{\mathrm{chw}},T)} && \forall i\in\Iset,\ T\in[T^{\mathrm{lo}},T^{\mathrm{hi}}] \label{eq:si}\\
+s(T) &= \operatorname{median}_{i\in\Iset}\ s_i(T) && \label{eq:s}
+\end{align}
+$s_i(T)$ is the EER of unit $i$ at $T$ divided by its EER at 35\,\textdegree C, so $s(T^{\mathrm{ref}})=1$. Dividing removes each unit's efficiency level and keeps only its temperature dependence.
+
+Relation to Copper's \texttt{median} aggregation [1]: Copper takes the pointwise median of the curves, then refits a bi-quadratic and normalises it. We stop after the median and interpolate linearly in Table~\ref{tab:shape}. Copper takes the median of EIR, we take it of $1/\mathrm{EIR}$; with $n=16$ the difference is negligible.
+
+\begin{table}[H]\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l *{8}{r}}
+\toprule
+$T^{\mathrm{amb}}$ [\textdegree C] & 10 & 15 & 20 & 25 & 30 & 35 & 40 & 46.1\\
+\midrule
+$s(T)$ median & 1.884 & 1.717 & 1.528 & 1.335 & 1.158 & 1.000 & 0.864 & 0.726\\
+P25--P75 & 1.71--1.90 & 1.62--1.76 & 1.48--1.56 & 1.31--1.36 & 1.15--1.17 & 1 & 0.85--0.87 & 0.71--0.73\\
+min--max & 1.65--2.06 & 1.58--1.80 & 1.45--1.58 & 1.29--1.38 & 1.14--1.19 & 1 & 0.84--0.88 & 0.68--0.75\\
+\bottomrule
+\end{tabular}
+\caption{Median shape and spread across the 16 units ($T^{\mathrm{chw}}=7$\,\textdegree C).}\label{tab:shape}
+\end{table}
+
+\paragraph{Outside 10--46.1\,\textdegree C} $s$ is held at the boundary value. The upper bound is never reached (maximum $T^{\mathrm{amb}}$ 34.1 / 33.0 / 31.6\,\textdegree C at ZH / LU / LA). Below 10\,\textdegree C (4,291 / 3,226 / 3,693\,h) free cooling is available and chiller use is small: in S1 Zurich, 1.3\,\% of chiller cooling energy falls below 15\,\textdegree C.
+
+\section{Step 3: level}
+$\mathrm{EER}^{\mathrm{rated}}$ = median rated full-load efficiency (\texttt{full\_eff}) of the 16 units = \textbf{3.04} (P25 2.96, P75 3.11, range 2.87--3.43). Rating standard: AHRI 550/590, the package default (\path{copper/chiller.py}): 6.7\,\textdegree C water, 35\,\textdegree C air. Using 7\,\textdegree C instead of 6.7\,\textdegree C changes the shape by $\le0.4\,\%$ and the level by 0.7\,\%; neglected.
+
+\section{Model input: hourly EER}
+\begin{equation}
+\mathrm{EER}_{s,t} = f^{\mathrm{field}}\ \mathrm{EER}^{\mathrm{rated}}\ s\big(\min\{T^{\mathrm{hi}},\max\{T^{\mathrm{lo}},T^{\mathrm{amb}}_{s,t}\}\}\big) \qquad \forall s\in\Sset,\ t\in\Tset \label{eq:eer}
+\end{equation}
+Range: 2.43 at 35\,\textdegree C to 4.58 at or below 10\,\textdegree C.
+
+\section{Field-performance factor}
+$f^{\mathrm{field}}=0.8$ converts rated to installed performance and scales all hours equally. The value is taken from the heat-pump evidence of spec 05 \tocheck{(no chiller field study checked)}.
+
+\section{Justification of Copper}
+Claim, quote, and whether the source supports it.
+\begin{enumerate}
+\item \textbf{Generic curves when no product is known.} [1], JOSS: Copper generates ``generic sets of performance curves for a specific set of design characteristics using a data-driven approach''. Supported.
+\item \textbf{Curves of real units.} [1], chillers page: the library ``contains performance curves for existing chillers for both the ECT model and the LCT model''. Supported (``existing''). Which units, and whether measured, is stated neither in [1] nor in [2]. [2] is a 3-page abstract on the genetic algorithm; it starts from curves from ``available sources'' and cites public curve sets (COMNET Appendix~H, DOE-2.2, California 2016 ACM).
+\item \textbf{Library curves are accepted when the product is unknown.} [1], JOSS: Copper ``was also used to generate sets of minimally code compliant chiller performance curves to be used normatively in ASHRAE Standard 90.1''. [3], J1.1: ``They are also permitted to be used for the proposed building design when specific chiller performance is not known.'' Supported for the Appendix J curves, not for our median.
+\item \textbf{Why not the Appendix J curves.} [1], methodology page: ``A genetic algorithm is used to obtain a set of curves that matches the user-specified efficiencies''. The Appendix J curves are tuned to US minimum efficiencies and are flatter (Set~A: 1.31 at 20\,\textdegree C vs 1.53). Rejection reason is ours.
+\item \textbf{Median.} [1], methodology page: ``\textbf{Copper} allows users to choose between four different types of aggregations: average, median, weighted average, and nearest neighbor weighted average''; ``median: median curve output for each independent variable''. Supported; choosing median over average is ours. The documentation has no worked example of \texttt{median}.
+\item \textbf{Validity.} Checked in the data: all 16 curves cover 7\,\textdegree C water and 10--46.1\,\textdegree C air.
+\item \textbf{Not supported}: European or Swiss validation; share of measured vs declared data.
+\end{enumerate}
+
+\section{Comparison (not in the model)}
+\begin{itemize}
+\item \textbf{Fiorentini et al.\ 2023 [4]}, Eq.~13: $\mathrm{COP}=0.5\,T^{\mathrm{d,cs}}/\big((T^{\mathrm{a}}+\Delta T^{\mathrm{ch,a}})-T^{\mathrm{d,cs}}\big)$, in K. Quotes: ``based on a constant exergy efficiency''; ``The values of these two temperature differences were considered constant in this study and equal to 10~K''; ``the cold network at 6~\textdegree C''. No source given for the form or the factor 0.5. Normalised at 35\,\textdegree C ($T^{\mathrm{chw}}=7$\,\textdegree C): 1.15 / 1.36 / 1.65 / 2.11 at 30 / 25 / 20 / 15\,\textdegree C, steeper than Copper in mild hours. S1 Zurich, cooling-weighted: +5\,\%.
+\item \textbf{Gabrielli et al.\ 2020 [5]} (ETH): constant chiller efficiency 3.5.
+\end{itemize}
+
+\section{Output to ehubx}
+8760 values $\mathrm{EER}_{s(h),t}$ per chiller in a conversion-efficiency CSV (header: stage, tech, energy carrier), referenced by \texttt{out\_eff} of the cooling output of \texttt{chiller} (\texttt{type: conversion}, electricity in, LT cooling out). Heat rejected to air is not modelled. Checked in ehubx 2.3.1 (\path{parser/conv_tech_parser.py}, \texttt{\_parse\_out\_eff}): a \texttt{.csv} value is read as an hourly profile, header stage, tech, energy carrier (no hub, so one tech id per site); unit = output carrier unit / input carrier unit, e.g.\ \texttt{kW/kW}. A conversion tech is used, not the heat-pump tech, because the heat-pump \texttt{cop} is shared between heating and cooling.
+
+\section{Sensitivities}
+\begin{itemize}
+\item $\mathrm{EER}^{\mathrm{rated}}$ = P25 (2.96).
+\item $f^{\mathrm{field}}=1$.
+\item Shape: Fiorentini Eq.~13 [4] instead of $s(T)$.
+\item Shape spread: P25 / P75 of Table~\ref{tab:shape} (optional).
+\end{itemize}
+
+\section{Data handling (public repository)}
+Copper is BSD 2-Clause: redistribution allowed with the copyright notice. The code hard-codes $\mathrm{EER}^{\mathrm{rated}}=3.04$ and $s(T)$ (median, P25, P75) on a 1\,K grid (10--46\,\textdegree C, plus 46.1), with source and licence in a comment. The library file and extraction script are not committed.
+
+\section{Limitations}
+\begin{itemize}
+\item Library provenance undocumented; the curves may come from public curve sets, not measurements. US units for shape and level; $n=16$; no European validation.
+\item Full load only; part-load and cycling losses only through $f^{\mathrm{field}}$.
+\item EER held constant below 10\,\textdegree C.
+\item No capacity derating with outdoor temperature.
+\item Field factor not chiller-specific.
+\end{itemize}
+
+\section{Sources}
+\begin{enumerate}
+\item[{[1]}] J. Lerond, A. Rahman, J. Zhang, M. Rosenberg, Copper: a performance curve generator for building energy simulation, \emph{Journal of Open Source Software} (2023), \url{https://doi.org/10.21105/joss.04876}; package copper-bem 0.3.0, BSD 2-Clause, \url{https://github.com/pnnl/copper}.
+\item[{[2]}] J. Lerond, Algorithmically generated chiller performance curves for building energy simulation, \emph{ASHRAE Transactions} 125(2) (2019) 93, paper KC-19-A030 (extended abstract).
+\item[{[3]}] ANSI/ASHRAE/IES Standard 90.1, Normative Appendix J (Addendum bd to 90.1-2019; in 90.1-2022).
+\item[{[4]}] M. Fiorentini, P. Heer, L. Baldini, Design optimization of a district heating and cooling system with a borehole seasonal thermal energy storage, \emph{Energy} 262 (2023) 125464.
+\item[{[5]}] P. Gabrielli et al., \emph{Energy Conversion and Management: X} 8 (2020) 100052.
+\end{enumerate}
+
+\end{document}

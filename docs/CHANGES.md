@@ -12,8 +12,13 @@ date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spe
   dependency. Carriers, QUAL and colormaps unchanged.
 - **Tested:** `pytest tests/test_empa_colors.py tests/test_plotting.py` (20 passed); rendered
   monthly demand, Zurich heating carpet, price components, palette, air temperature.
-- **Open:** carriers / QUAL / colormaps still Empa; font (Calibri vs theme Arial) undecided;
-  S3 Zurich shade reads brown.
+- **Also (same day, Bea: "yes"):** carriers, QUAL and colormaps moved to Okabe-Ito via new
+  `ec.HUE` role map (ANCHOR kept for reference only; cmap names keep `empa_`). Carriers: heat
+  vermilion, waste heat pale vermilion, DHW sky blue (new `CARRIER["dhw"]`), cooling navy,
+  electricity orange, PV yellow, grid import #666, IT load reddish purple, storage bluish green.
+  CVD worst pair (Machado 2009): carriers 7.5 (was 2.3), QUAL first five 8.4.
+- **Open:** font (Calibri vs theme Arial) undecided; S3 Zurich shade reads brown; DHW carrier has
+  S1's hue (only matters where carriers and scenario-coloured labels share a figure, e.g. typical weeks).
 
 ## 2026-12-07 · no spec · docs/formulation split into inputs/ and model/
 - **Changed:** specs 01-04 moved to `docs/formulation/inputs/` (input pre-processing); new empty

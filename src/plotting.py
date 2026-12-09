@@ -263,7 +263,7 @@ def plot_palette(out: Path) -> None:
         b.set_xticks([])
         b.set_ylabel("L*")
         _fmt_ax(b)
-    fig.suptitle("Empa colormaps and their lightness (L*)", fontweight="bold")
+    fig.suptitle("Colormaps and their lightness (L*)", fontweight="bold")
     _finish(fig, out, "palette_colormaps", top=0.97)
 
     # (b) scenario x site grid, sites-only colours, energy carriers
@@ -453,18 +453,18 @@ def _energy_balance(prof: pd.DataFrame, p: dict, T_amb: np.ndarray) -> dict[str,
 
 def plot_heat_balance(runs: dict, variant: str, out: Path) -> None:
     """Annual energy balance: left bar heat leaving, right bar heat entering."""
-    grey = ec.ANCHOR["grey"]
+    grey = ec.HUE["grey"]
     out_colors = {  # heat leaving the building
         "walls": ec.with_lightness(grey, 0.45, 0),
         "windows": ec.with_lightness(grey, 0.60, 0),
         "roof": ec.with_lightness(grey, 0.75, 0),
         "floor": ec.with_lightness(grey, 0.87, 0),
-        "air": ec.ANCHOR["green"],
+        "air": ec.HUE["green"],
         "cooling": ec.CARRIER["cooling"],
     }
     in_colors = {  # heat entering the building
-        "internal": ec.ANCHOR["orange"],
-        "solar": ec.with_lightness(ec.ANCHOR["orange"], 0.90, 0.6),
+        "internal": ec.HUE["orange"],
+        "solar": ec.with_lightness(ec.HUE["orange"], 0.90, 0.6),
         "heating": ec.CARRIER["heat"],
     }
     labels = {"air": "ventilation + infiltration", "internal": "internal gains",
@@ -532,7 +532,7 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
         # DHW barely varies, so its line would hug the top of an axis from 0;
         # axis 0 to 2x the maximum puts it mid-height and keeps zero visible
         ax.set_ylim(0, 2 * max(line.get_ydata().max() for line in ax.get_lines()))
-    neutral = {site: ec.oklch(L, 0.0, ec.ANCHOR["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
+    neutral = {site: ec.oklch(L, 0.0, ec.HUE["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
     _site_legend(fig, neutral)
     _finish(fig, out, "monthly_demand", _heat_footnote(variant)
             + " DHW row: own y axis per scenario; the three sites coincide.")
@@ -583,9 +583,9 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
     weeks = {"Winter": (1, 15), "Transition": (4, 15), "Summer": (7, 15)}
     series = {"space heating": ("Q_H_kW", ec.CARRIER["heat"]),
               "space cooling": ("Q_C_kW", ec.CARRIER["cooling"]),
-              # DHW = Empa blue ("water"); chosen by Bea 4 Dec over grey and over the
-              # muted variants. Same hue as the electricity carrier and close to S1.
-              "DHW": ("Q_DHW_kW", ec.ANCHOR["blue"])}
+              # DHW = blue ("water"; Bea 4 Dec), now the Okabe-Ito sky blue carrier.
+              # Same hue as S1: never shown together with scenario colours.
+              "DHW": ("Q_DHW_kW", ec.CARRIER["dhw"])}
     fig, axes = plt.subplots(3, 3, figsize=(13, 8), sharex=True, sharey="row")
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):
@@ -618,7 +618,7 @@ def plot_heat_model_comparison(variant: str, out: Path, site: str = "Zurich",
     indoor temperatures (right). Runs both models, independent of prep.HEAT_MODEL."""
     station = prep.SITE_STATIONS[site]
     local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
-    styles = {"1R1C": dict(color=ec.ANCHOR["grey"], lw=1.2), "5R1C": dict(color=ec.CARRIER["heat"], lw=1.4)}
+    styles = {"1R1C": dict(color=ec.HUE["grey"], lw=1.2), "5R1C": dict(color=ec.CARRIER["heat"], lw=1.4)}
     fig, axes = plt.subplots(3, 2, figsize=(13, 8), sharex=True)
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):
@@ -1004,10 +1004,10 @@ def plot_demand_charge(out: Path, scenario: str = "S1", site: str = "Zurich",
                                  gridspec_kw=dict(width_ratios=[2.4, 1]))
     a1.plot(local[m], P[m], color=color, lw=0.8, zorder=2)
     i = np.flatnonzero(m & counts)[np.argmax(P[m & counts])]
-    a1.plot(local[i], P[i], "o", color=ec.ANCHOR["red"], zorder=3)
+    a1.plot(local[i], P[i], "o", color=ec.HUE["red"], zorder=3)
     a1.annotate(f"billed peak {P[i]:.0f} kW × {p_dem:g} CHF/kW = {p_dem * P[i]:,.0f} CHF",
                 (local[i], P[i]), xytext=(10, 6), textcoords="offset points",
-                fontsize=8, color=ec.ANCHOR["red"])
+                fontsize=8, color=ec.HUE["red"])
     a1.set_ylim(0, P[m].max() * 1.2)
     a1.set_ylabel("Estimated grid import [kW]")
     a1.xaxis.set_major_locator(mdates.DayLocator(bymonthday=[1, 8, 15, 22, 29]))

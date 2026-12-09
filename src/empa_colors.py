@@ -1,11 +1,14 @@
 """Colour scheme for all project figures.
 
-Scenario, site and input colours, and the plot style, follow the "scientific"
-theme of aquarel (github.com/lgienapp/aquarel, themes/scientific.json), whose
-palette is the Okabe-Ito colour-blind-safe set. Chosen by Bea 9 Dec 2026.
-Carriers, QUAL and the colormaps still use the Empa anchors below.
+All colours and the plot style follow the "scientific" theme of aquarel
+(github.com/lgienapp/aquarel, themes/scientific.json), whose palette is the
+Okabe-Ito colour-blind-safe set (chosen by Bea 9 Dec 2026). HUE maps each
+role (red, blue, ...) to an Okabe-Ito colour; scenarios, inputs, carriers,
+QUAL and the colormaps are built from HUE. Colormap names keep the "empa_"
+prefix so existing code keeps working.
 
-Anchors come from the Empa PowerPoint theme (ThemeEmpa.thmx / ThemeEmpa2.thmx):
+Until 9 Dec everything was built from the Empa anchors (ANCHOR, kept for
+reference). They come from the Empa PowerPoint theme (ThemeEmpa.thmx / ThemeEmpa2.thmx):
 colour scheme "Empa" (accents 1-6), the older scheme "Empa_Farben", and the
 orange used on the template slides. All other colours are derived from these
 anchors in the OKLab colour space (Ottosson 2020), where equal steps in
@@ -23,7 +26,7 @@ CARRIER              energy carriers, only in energy-flow figures (never
 QUAL, QUAL_PAIRED    any other unordered categories
 cmap "empa_<hue>"    one quantity, magnitude (single hue, light -> dark)
 cmap "empa_heat"     temperatures, heat (dark -> warm -> light)
-cmap "empa_cool"     cooling (dark navy -> teal -> pale)
+cmap "empa_cool"     cooling (dark navy -> blue -> sky blue -> pale)
 cmap "empa_div"      signed values around 0 (deficit vs surplus)
 cmap "empa_div_cvd"  same, safest for colour-blind readers (blue vs orange)
 
@@ -34,7 +37,8 @@ Site identity in line plots (besides lightness)
 "labels"              no markers, site name written at the line end
 
 Colour-blind checks (simulation of protan/deutan/tritan vision, OKLab dE):
-SCENARIO worst pair 11 (Machado 2009 simulation, severity 1); QUAL first five colours all pairs >= 14.7.
+SCENARIO worst pair 11, CARRIER worst pair 7.5 (Machado 2009 simulation,
+severity 1); QUAL first five colours all pairs >= 8.4 (tritan; >= 11 protan/deutan).
 """
 
 from __future__ import annotations
@@ -67,6 +71,8 @@ OKABE_ITO = {
     "bluish_green": "#009E73",
     "orange": "#E69F00",
     "reddish_purple": "#CC79A7",
+    "blue": "#0072B2",
+    "yellow": "#F0E442",
 }
 
 TEXT = "#000000"        # "Empa" dark 1
@@ -142,6 +148,23 @@ def cielab_L(hex_: str) -> float:
 
 
 # =====================================================================
+# Role hues (Okabe-Ito), used for everything below
+# =====================================================================
+HUE = {
+    "red": OKABE_ITO["vermilion"],
+    "blue": OKABE_ITO["blue"],
+    "sky": OKABE_ITO["sky_blue"],
+    "green": OKABE_ITO["bluish_green"],
+    "violet": OKABE_ITO["reddish_purple"],
+    "orange": OKABE_ITO["orange"],
+    "yellow": OKABE_ITO["yellow"],
+    "grey": "#999999",  # Okabe-Ito has no grey; neutral mid grey
+    "navy": with_lightness(OKABE_ITO["blue"], 0.32),          # dark Okabe blue
+    "brown": with_lightness(OKABE_ITO["vermilion"], 0.35, 0.7),  # dark vermilion
+}
+
+
+# =====================================================================
 # Scenarios and sites: hue x lightness
 # =====================================================================
 # Scenario hue = Okabe-Ito colour (aquarel "scientific", chosen by Bea 9 Dec).
@@ -196,16 +219,19 @@ SITE_MARKER = {
 # =====================================================================
 # Energy carriers (energy-flow figures only)
 # =====================================================================
+# Bea's rule (4 Dec): heat red, DHW blue ("water"), cooling navy. Electricity
+# moves to orange (9 Dec) so it does not share the blue family with DHW/cooling.
 CARRIER = {
-    "electricity": ANCHOR["blue"],
-    "pv": ANCHOR["orange"],
-    "grid_import": ANCHOR["grey"],
-    "heat": ANCHOR["red"],
-    "waste_heat": with_lightness(ANCHOR["red"], 0.70, 0.8),  # heat family, lighter
-    "cooling": ANCHOR["navy"],
-    "it_load": ANCHOR["violet"],
-    "storage": ANCHOR["green"],
-    "gas": ANCHOR["brown"],
+    "electricity": HUE["orange"],
+    "pv": HUE["yellow"],
+    "grid_import": "#666666",  # darker than HUE grey: #999 matches it_load lightness (deutan)
+    "heat": HUE["red"],
+    "waste_heat": with_lightness(HUE["red"], 0.85, 0.5),  # heat family, pale (L 0.78 ~ electricity orange)
+    "dhw": HUE["sky"],
+    "cooling": HUE["navy"],
+    "it_load": HUE["violet"],
+    "storage": HUE["green"],
+    "gas": HUE["brown"],
     "demand": TEXT,
 }
 
@@ -215,8 +241,8 @@ CARRIER = {
 # Assign in this order, never cycle. The first five are distinct for all
 # readers; from the 6th on, add direct labels or split the figure.
 QUAL = [
-    ANCHOR["navy"], ANCHOR["red"], ANCHOR["blue"], ANCHOR["orange"],
-    ANCHOR["green"], ANCHOR["olive"], ANCHOR["violet"], ANCHOR["grey"],
+    HUE["blue"], HUE["red"], HUE["green"], HUE["orange"],
+    HUE["sky"], HUE["violet"], HUE["yellow"], HUE["grey"],
 ]
 
 
@@ -272,20 +298,20 @@ def _diverging(neg_hex, pos_hex, L_end, L_mid=0.72):
 
 L_LIGHT, L_DARK = 0.97, 0.28  # OKLab lightness at the ends of single-hue ramps
 _SEQ = {
-    f"empa_{k}": [with_lightness(ANCHOR[k], L_LIGHT, 0.10), ANCHOR[k],
-                  with_lightness(ANCHOR[k], L_DARK, 0.9)]
+    f"empa_{k}": [with_lightness(HUE[k], L_LIGHT, 0.10), HUE[k],
+                  with_lightness(HUE[k], L_DARK, 0.9)]
     for k in ("red", "blue", "green", "violet", "orange", "grey")
 }
 # navy is already very dark: pale -> medium navy -> Empa navy
-_SEQ["empa_navy"] = [with_lightness(ANCHOR["navy"], L_LIGHT, 0.15),
-                     with_lightness(ANCHOR["navy"], 0.62, 0.9), ANCHOR["navy"]]
+_SEQ["empa_navy"] = [with_lightness(HUE["navy"], L_LIGHT, 0.15),
+                     with_lightness(HUE["navy"], 0.62, 0.9), HUE["navy"]]
 _MULTI = {
-    "empa_heat": [ANCHOR["brown"], ANCHOR["red"], "#E8642C", ANCHOR["orange"], "#FFF3C4"],
-    "empa_cool": [ANCHOR["navy"], ANCHOR["blue"], "#6FA79A", "#E6F2E0"],
+    "empa_heat": [HUE["brown"], HUE["red"], HUE["orange"], HUE["yellow"], "#FFF9D6"],
+    "empa_cool": [HUE["navy"], HUE["blue"], HUE["sky"], "#E6F3FA"],
 }
 _DIV = {
-    "empa_div": _diverging(ANCHOR["navy"], ANCHOR["red"], to_oklab(ANCHOR["red"])[0]),
-    "empa_div_cvd": _diverging(ANCHOR["blue"], ANCHOR["orange"], 0.45),
+    "empa_div": _diverging(HUE["navy"], HUE["red"], to_oklab(HUE["red"])[0]),
+    "empa_div_cvd": _diverging(HUE["blue"], HUE["orange"], 0.45),
 }
 
 CMAPS: dict = {}

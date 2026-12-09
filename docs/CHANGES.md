@@ -3,6 +3,18 @@
 One entry per model change or analysis session, newest first:
 date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spec") · what changed · what was tested · open issues.
 
+## 2026-12-09 · no spec · figure palette and style from aquarel "scientific"
+- **Changed:** `src/empa_colors.py`: scenario hues now Okabe-Ito as in aquarel `scientific.json`
+  (S1 #56B4DF, S2 #009E73, S3 #D55E00; was #0688CD / #029677 / #BE0000), inputs ramp on #CC79A7
+  (was Empa violet), new `INPUT`, `OKABE_ITO`, `SCENARIO_TEXT` (same hue at OKLab L 0.48 for
+  coloured titles/labels). `STYLE`: axes/tick/grid grey #555, inward ticks 4 pt, no minor ticks,
+  margins 0.02. `plotting._fmt_ax` keeps tick marks and takes the grid from `STYLE`. No aquarel
+  dependency. Carriers, QUAL and colormaps unchanged.
+- **Tested:** `pytest tests/test_empa_colors.py tests/test_plotting.py` (20 passed); rendered
+  monthly demand, Zurich heating carpet, price components, palette, air temperature.
+- **Open:** carriers / QUAL / colormaps still Empa; font (Calibri vs theme Arial) undecided;
+  S3 Zurich shade reads brown.
+
 ## 2026-12-07 · no spec · docs/formulation split into inputs/ and model/
 - **Changed:** specs 01-04 moved to `docs/formulation/inputs/` (input pre-processing); new empty
   `docs/formulation/model/` for the hub formulation (next spec = 05). One `.tex` + `.pdf` per spec,

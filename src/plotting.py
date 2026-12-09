@@ -1227,6 +1227,20 @@ def _eer_footnote(variant: str) -> str:
     )
 
 
+# Free-cooling heat exchanger availability: linear ramp, 0 at 10 degC -> 1 at 3 degC
+# (LT supply 7 degC - ~4 K approach; decided 7 Dec 2026, approach 3-6 K = sensitivity).
+# Used here only for shading; the availability profile itself is not yet in prep.
+T_FC_START_C, T_FC_FULL_C = 10.0, 3.0
+
+
+def _t_amb_local(site: str, variant: str) -> pd.Series:
+    """Outdoor air temperature [degC] on local time, MODEL_YEAR only, tz-naive."""
+    w = prep.load_meteoswiss(prep.SITE_STATIONS[site], variant)
+    T = pd.Series(w["T_amb_degC"].to_numpy(),
+                  index=pd.DatetimeIndex(w["time_utc"].dt.tz_convert(prep.LOCAL_TZ)))
+    return T[T.index.year == prep.MODEL_YEAR].tz_localize(None)
+
+
 def _eer_local(site: str, variant: str, **kw) -> pd.Series:
     """Hourly chiller EER (prep.chiller_eer) on local time, MODEL_YEAR only, tz-naive."""
     station = prep.SITE_STATIONS[site]
@@ -1247,6 +1261,16 @@ def plot_eer_hourly(variant: str, out: Path) -> None:
     fig, axes = plt.subplots(len(sites), 1, figsize=(11, 9), sharex=True, sharey=True)
     for ax, site in zip(axes, sites):
         e = _eer_local(site, variant)
+        T = _t_amb_local(site, variant)
+        # free-cooling availability ramp (decided 7 Dec 2026; not yet in a spec / prep)
+        partial = (T <= T_FC_START_C) & (T > T_FC_FULL_C)
+        full = T <= T_FC_FULL_C
+        ax.fill_between(T.index, 0, 1, where=partial.to_numpy(), step="mid", lw=0,
+                        color=ec.SITE["Lugano"], alpha=0.35, transform=ax.get_xaxis_transform(),
+                        label=f"free cooling partial ({T_FC_FULL_C:.0f}–{T_FC_START_C:.0f} °C)")
+        ax.fill_between(T.index, 0, 1, where=full.to_numpy(), step="mid", lw=0,
+                        color=ec.SITE["Lausanne"], alpha=0.35, transform=ax.get_xaxis_transform(),
+                        label=f"free cooling full (≤ {T_FC_FULL_C:.0f} °C)")
         ax.plot(e.index, e.values, color=ec.SITE[site], lw=0.4)
         ax.set_ylabel(f"{_site_label(site)}\nEER [–]")
         ax.text(0.005, 0.05, f"min {e.min():.2f}, mean {e.mean():.2f}", transform=ax.transAxes,
@@ -1254,8 +1278,10 @@ def plot_eer_hourly(variant: str, out: Path) -> None:
         _fmt_annual_ax(ax)
         ax.set_ylim(0, 5)
     axes[0].set_title("EER of the air-cooled chiller, hourly", loc="left", fontweight="bold")
+    axes[0].legend(frameon=False, fontsize=8, loc="lower right")
     _finish(fig, out, "eer_hourly", _eer_footnote(variant)
-            + f" Flat top = shape held below {prep.T_CHILLER_LO_C:.0f} °C.", top=0.97)
+            + f" Flat top = shape held below {prep.T_CHILLER_LO_C:.0f} °C. Shaded: free-cooling "
+            f"availability ramp, 0 at {T_FC_START_C:.0f} °C to 1 at {T_FC_FULL_C:.0f} °C.", top=0.97)
 
 
 def plot_eer_shape(variant: str, out: Path) -> None:

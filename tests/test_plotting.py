@@ -32,6 +32,8 @@ def test_plot_all(tmp_path, monkeypatch, encoding):
         "price_components", "price_week", "demand_charge_S1_zurich")]
     expected += [f"01_inputs/hp_cop/{v}/{k}.png" for k in (
         "cop_hourly", "cop_carpet_zurich", "cop_sensitivities")]
+    expected += [f"01_inputs/chiller_eer/{v}/{k}.png" for k in (
+        "eer_hourly", "eer_shape", "eer_sensitivities")]
     assert names == sorted(expected)
     assert (tmp_path / "03_report").is_dir()
 

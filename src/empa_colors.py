@@ -1,8 +1,10 @@
 """Colour scheme for all project figures.
 
-All colours and the plot style follow the "scientific" theme of aquarel
-(github.com/lgienapp/aquarel, themes/scientific.json), whose palette is the
-Okabe-Ito colour-blind-safe set (chosen by Bea 9 Dec 2026). HUE maps each
+Scenario, site and input colours and the plot style follow the "boxy_light"
+theme of aquarel (github.com/lgienapp/aquarel, themes/boxy_light.json), with
+S3's red darkened for colour-blind readers (option "C1", chosen by Bea
+10 Dec 2026). Carriers, QUAL and colormaps stay on the Okabe-Ito set from
+the "scientific" theme (9 Dec): boxy_light has only 4 colours. HUE maps each
 role (red, blue, ...) to an Okabe-Ito colour; scenarios, inputs, carriers,
 QUAL and the colormaps are built from HUE. Colormap names keep the "empa_"
 prefix so existing code keeps working.
@@ -16,11 +18,11 @@ lightness look equal.
 
 Which colour for what
 ---------------------
-SCENARIO             S1, S2, S3: one hue each (Okabe-Ito)
+SCENARIO             S1, S2, S3: one hue each (aquarel boxy_light)
 SCENARIO_TEXT        same hues, darker: titles and labels written in scenario colour
 scenario_site_color  scenario x site: scenario hue, site lightness
 SITE                 inputs that are the same in all scenarios (weather,
-                     demand, tariffs): Okabe-Ito reddish purple, site lightness
+                     demand, tariffs): boxy_light orange, site lightness
 CARRIER              energy carriers, only in energy-flow figures (never
                      together with scenario colours: the hues overlap)
 QUAL, QUAL_PAIRED    any other unordered categories
@@ -37,7 +39,7 @@ Site identity in line plots (besides lightness)
 "labels"              no markers, site name written at the line end
 
 Colour-blind checks (simulation of protan/deutan/tritan vision, OKLab dE):
-SCENARIO worst pair 11, CARRIER worst pair 7.5 (Machado 2009 simulation,
+SCENARIO worst pair 11.9 (tritan), CARRIER worst pair 7.5 (Machado 2009 simulation,
 severity 1); QUAL first five colours all pairs >= 8.4 (tritan; >= 11 protan/deutan).
 """
 
@@ -75,9 +77,20 @@ OKABE_ITO = {
     "yellow": "#F0E442",
 }
 
+# aquarel "boxy_light" palette (all 4 colours). Its red #FC6464 is used
+# darkened (#C73139): with the original, S2 green and S3 red differ by only
+# dE 3.6 for deuteranopes.
+BOXY = {
+    "teal": "#3C9797",
+    "red": "#FC6464",
+    "green": "#50C950",
+    "orange": "#FCA964",
+}
+
 TEXT = "#000000"        # "Empa" dark 1
 TEXT_LIGHT = "#5F5F5F"  # "Empa_Farben" accent 1 (footnotes, axes)
-GRID = "#E7E6E6"        # "Empa" light 2
+GRID = "#E7E6E6"
+CARPET_EMPTY = "#FFFFFF"  # carpet cells without heating (Bea 10 Dec: white, not grey)        # "Empa" light 2
 
 
 # =====================================================================
@@ -167,12 +180,13 @@ HUE = {
 # =====================================================================
 # Scenarios and sites: hue x lightness
 # =====================================================================
-# Scenario hue = Okabe-Ito colour (aquarel "scientific", chosen by Bea 9 Dec).
-# Before 9 Dec: Empa vivid S1 #0688CD, S2 #029677, S3 #BE0000.
+# Scenario hue = aquarel boxy_light colour (option C1, chosen by Bea 10 Dec).
+# Before: 9 Dec Okabe-Ito #56B4DF / #009E73 / #D55E00;
+#         until 9 Dec Empa vivid #0688CD / #029677 / #BE0000.
 SCENARIO = {
-    "S1": OKABE_ITO["sky_blue"],      # SME partnership
-    "S2": OKABE_ITO["bluish_green"],  # clinic group (low-flex reference)
-    "S3": OKABE_ITO["vermilion"],     # research consortium
+    "S1": BOXY["teal"],                    # SME partnership
+    "S2": BOXY["green"],                   # clinic group (low-flex reference)
+    "S3": with_lightness(BOXY["red"], 0.55),  # research consortium; #C73139, darkened (CVD)
 }
 SCENARIO_LABEL = {
     "S1": "S1 SME partnership",
@@ -203,10 +217,11 @@ def scenario_site_color(scenario: str, site: str) -> str:
 
 
 # Figures with sites only, i.e. inputs that are the same in every scenario
-# (weather, building demand, tariffs): Okabe-Ito reddish purple, a hue no
-# scenario uses, with the same site lightness as the scenario colours.
-# Before 9 Dec: Empa violet.
-INPUT = OKABE_ITO["reddish_purple"]  # hue of scenario-independent inputs
+# (weather, building demand, tariffs): boxy_light orange, a hue no scenario
+# uses, with the same site lightness as the scenario colours. Its dark end is
+# brown, close to S3; fine because inputs never share a figure with scenarios.
+# Before: 9 Dec Okabe-Ito reddish purple; until 9 Dec Empa violet.
+INPUT = BOXY["orange"]  # hue of scenario-independent inputs
 SITE = {site: oklch(L, 0.10, INPUT) for site, L in SITE_LIGHTNESS.items()}
 
 # Marker style per site for the "extremes" mode (filled / ring / half).
@@ -342,28 +357,29 @@ def register() -> None:
 _FONTS = {f.name for f in font_manager.fontManager.ttflist}
 FONT = "Calibri" if "Calibri" in _FONTS else "DejaVu Sans"
 
-# Spines, ticks, grid and margins from aquarel "scientific" (9 Dec), with
-# smaller ticks (theme: 10 pt x 2 pt, sized for small printed figures) and no
-# minor ticks. Grid is drawn per plot type in plotting.py (_fmt_ax), never on
-# carpets/images, so axes.grid stays off here.
-AXES_GREY = "#555555"  # aquarel "scientific": axes, ticks, grid
+# Axes from aquarel "boxy_light" (10 Dec): full box, black spines and ticks,
+# grid #AAAAAA (alpha 0.5, width 0.5), margins 0.02. Changed vs the theme:
+# smaller ticks (theme 10 pt, sized for small printed figures), no minor ticks,
+# font stays Calibri (theme: Arial). Grid is drawn per plot type in
+# plotting.py (_fmt_ax), never on carpets/images, so axes.grid stays off here.
+AXES_COLOR = TEXT       # boxy_light: spines and ticks black
+GRID_COLOR = "#AAAAAA"  # boxy_light grid colour
 STYLE = {
     "font.family": FONT,
     "font.size": 10,
-    "axes.edgecolor": AXES_GREY,
+    "axes.edgecolor": AXES_COLOR,
     "axes.labelcolor": TEXT,
-    "axes.prop_cycle": cycler(color=list(SCENARIO.values()) + [OKABE_ITO["orange"],
-                                                               OKABE_ITO["reddish_purple"]]),
-    "axes.spines.top": False,
-    "axes.spines.right": False,
+    "axes.prop_cycle": cycler(color=list(SCENARIO.values()) + [BOXY["orange"]]),
+    "axes.spines.top": True,
+    "axes.spines.right": True,
     "axes.xmargin": 0.02,
     "axes.ymargin": 0.02,
     "axes.grid": False,
-    "grid.color": AXES_GREY,
+    "grid.color": GRID_COLOR,
     "grid.alpha": 0.5,
     "grid.linewidth": 0.5,
-    "xtick.color": AXES_GREY,
-    "ytick.color": AXES_GREY,
+    "xtick.color": AXES_COLOR,
+    "ytick.color": AXES_COLOR,
     "xtick.labelcolor": TEXT,
     "ytick.labelcolor": TEXT,
     "xtick.direction": "in",

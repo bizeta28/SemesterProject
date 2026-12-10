@@ -734,8 +734,8 @@ def plot_heat_carpet(runs: dict, variant: str, out: Path, site: str = "Zurich") 
     Check: schedules (office hours, weekends), heating season, and the
     UTC -> local shift (band edges must not jump at the clock changes; the
     blank hour in late March is the skipped hour at the spring change).
-    Colour = scenario hue (white -> scenario colour -> dark, chosen by Bea 4 Dec),
-    own scale per panel, capped at the 99.5th percentile; zero heating = light grey.
+    Colour = scenario hue (pale -> scenario colour -> dark, chosen by Bea 4 Dec),
+    own scale per panel, capped at the 99.5th percentile; zero heating = white (Bea 10 Dec); lowest value starts tinted.
     """
     fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True)
     for ax, scenario in zip(axes, SCENARIOS):
@@ -745,8 +745,9 @@ def plot_heat_carpet(runs: dict, variant: str, out: Path, site: str = "Zurich") 
                 .pivot_table(index="hour", columns="day", values="q"))
         c = ec.SCENARIO[scenario]
         cmap = LinearSegmentedColormap.from_list(
-            scenario, [ec.with_lightness(c, 0.97, 0.10), c, ec.with_lightness(c, 0.28, 0.9)]
-        ).with_extremes(bad=ec.GRID)  # bad = masked = hours without heating
+            # lowest value starts tinted (L 0.90) so it differs from the white "no heating"
+            scenario, [ec.with_lightness(c, 0.90, 0.35), c, ec.with_lightness(c, 0.28, 0.9)]
+        ).with_extremes(bad=ec.CARPET_EMPTY)  # bad = masked = hours without heating
         vmax = np.nanpercentile(grid.to_numpy(), 99.5)
         im = ax.pcolormesh(grid.columns, grid.index, np.ma.masked_less_equal(grid.to_numpy(), 0),
                            cmap=cmap, vmin=0, vmax=vmax, shading="nearest")
@@ -757,7 +758,7 @@ def plot_heat_carpet(runs: dict, variant: str, out: Path, site: str = "Zurich") 
     starts = pd.date_range(f"{prep.MODEL_YEAR}-01-01", periods=12, freq="MS")
     axes[-1].set_xticks(starts.dayofyear, [d.strftime("%b") for d in starts])
     _finish(fig, out, f"carpet_heating_{site.lower()}", _heat_footnote(variant)
-            + f" Site: {site}. Grey = no heating.")
+            + f" Site: {site}. White = no heating.")
 
 
 def _heating_with(scenario: str, station: str, variant: str, period: str = prep.BASE_PERIOD,

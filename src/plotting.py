@@ -107,9 +107,9 @@ def _site_label(site: str) -> str:
 
 
 def _fmt_ax(ax) -> None:
-    """Common look: horizontal grid only, no tick marks."""
-    ax.grid(axis="y", color=ec.GRID, linewidth=0.6, zorder=0)
-    ax.tick_params(length=0)
+    """Common look for line and bar plots: horizontal grid only (style from
+    ec.STYLE, aquarel "scientific"). Not for carpets/images: no grid there."""
+    ax.grid(axis="y", zorder=0)
 
 
 def _fmt_annual_ax(ax) -> None:
@@ -263,7 +263,7 @@ def plot_palette(out: Path) -> None:
         b.set_xticks([])
         b.set_ylabel("L*")
         _fmt_ax(b)
-    fig.suptitle("Empa colormaps and their lightness (L*)", fontweight="bold")
+    fig.suptitle("Colormaps and their lightness (L*)", fontweight="bold")
     _finish(fig, out, "palette_colormaps", top=0.97)
 
     # (b) scenario x site grid, sites-only colours, energy carriers
@@ -453,18 +453,18 @@ def _energy_balance(prof: pd.DataFrame, p: dict, T_amb: np.ndarray) -> dict[str,
 
 def plot_heat_balance(runs: dict, variant: str, out: Path) -> None:
     """Annual energy balance: left bar heat leaving, right bar heat entering."""
-    grey = ec.ANCHOR["grey"]
+    grey = ec.HUE["grey"]
     out_colors = {  # heat leaving the building
         "walls": ec.with_lightness(grey, 0.45, 0),
         "windows": ec.with_lightness(grey, 0.60, 0),
         "roof": ec.with_lightness(grey, 0.75, 0),
         "floor": ec.with_lightness(grey, 0.87, 0),
-        "air": ec.ANCHOR["green"],
+        "air": ec.HUE["green"],
         "cooling": ec.CARRIER["cooling"],
     }
     in_colors = {  # heat entering the building
-        "internal": ec.ANCHOR["orange"],
-        "solar": ec.with_lightness(ec.ANCHOR["orange"], 0.90, 0.6),
+        "internal": ec.HUE["orange"],
+        "solar": ec.with_lightness(ec.HUE["orange"], 0.90, 0.6),
         "heating": ec.CARRIER["heat"],
     }
     labels = {"air": "ventilation + infiltration", "internal": "internal gains",
@@ -485,7 +485,7 @@ def plot_heat_balance(runs: dict, variant: str, out: Path) -> None:
             bottom += eb[k].to_numpy()
     ax.set_xticks(x, [f"{s}\n{site}" for s, site in keys])
     for tick, (s, _) in zip(ax.get_xticklabels(), keys):
-        tick.set_color(ec.SCENARIO[s])
+        tick.set_color(ec.SCENARIO_TEXT[s])
     ax.set_ylabel("Annual heat flow [kWh/m²a]")
     ax.set_title("Annual energy balance per building: left bar = heat leaving, right bar = heat entering",
                  fontsize=10)
@@ -520,7 +520,7 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
             # DHW follows the occupancy schedule only, not the weather, so the
             # three site lines lie on top of each other
             _plot_site_line(axes[2, j], m, monthly["Q_DHW_kW"], site, c)
-        axes[0, j].set_title(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO[scenario])
+        axes[0, j].set_title(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO_TEXT[scenario])
         axes[2, j].set_xticks(m, list(MONTHS))
     axes[0, 0].set_ylabel("Space heating\n[kWh/m² per month]")
     axes[1, 0].set_ylabel("Space cooling\n[kWh/m² per month]")
@@ -532,7 +532,7 @@ def plot_heat_monthly(runs: dict, variant: str, out: Path) -> None:
         # DHW barely varies, so its line would hug the top of an axis from 0;
         # axis 0 to 2x the maximum puts it mid-height and keeps zero visible
         ax.set_ylim(0, 2 * max(line.get_ydata().max() for line in ax.get_lines()))
-    neutral = {site: ec.oklch(L, 0.0, ec.ANCHOR["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
+    neutral = {site: ec.oklch(L, 0.0, ec.HUE["grey"]) for site, L in ec.SITE_LIGHTNESS.items()}
     _site_legend(fig, neutral)
     _finish(fig, out, "monthly_demand", _heat_footnote(variant)
             + " DHW row: own y axis per scenario; the three sites coincide.")
@@ -566,7 +566,7 @@ def plot_heat_annual(runs: dict, variant: str, out: Path) -> None:
             axes[0, j].set_title(f"{site}, ERA {p['A_E_m2']:,.0f} m²", color=c)
         for ax in axes[-1]:
             ax.tick_params(axis="x", labelsize=7)
-        fig.suptitle(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO[scenario])
+        fig.suptitle(ec.SCENARIO_LABEL[scenario], color=ec.SCENARIO_TEXT[scenario])
         _finish(fig, out, f"annual_demand_{scenario}", _heat_footnote(variant, per_m2=False),
                 top=0.96)
 
@@ -583,9 +583,9 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
     weeks = {"Winter": (1, 15), "Transition": (4, 15), "Summer": (7, 15)}
     series = {"space heating": ("Q_H_kW", ec.CARRIER["heat"]),
               "space cooling": ("Q_C_kW", ec.CARRIER["cooling"]),
-              # DHW = Empa blue ("water"); chosen by Bea 4 Dec over grey and over the
-              # muted variants. Same hue as the electricity carrier and close to S1.
-              "DHW": ("Q_DHW_kW", ec.ANCHOR["blue"])}
+              # DHW = blue ("water"; Bea 4 Dec), now the Okabe-Ito sky blue carrier.
+              # Same hue as S1: never shown together with scenario colours.
+              "DHW": ("Q_DHW_kW", ec.CARRIER["dhw"])}
     fig, axes = plt.subplots(3, 3, figsize=(13, 8), sharex=True, sharey="row")
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):
@@ -601,7 +601,7 @@ def plot_heat_weeks(runs: dict, variant: str, out: Path, site: str = "Zurich") -
                 ax.set_title(f"{name}, week from {week.index[0]:%d %b}")
             if j == 0:
                 ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\n[W/m²]",
-                              color=ec.SCENARIO[scenario])
+                              color=ec.SCENARIO_TEXT[scenario])
             _fmt_ax(ax)
     for ax in axes[-1]:
         ax.set_xticks(np.arange(7) + 0.5, WEEKDAYS)
@@ -618,7 +618,7 @@ def plot_heat_model_comparison(variant: str, out: Path, site: str = "Zurich",
     indoor temperatures (right). Runs both models, independent of prep.HEAT_MODEL."""
     station = prep.SITE_STATIONS[site]
     local = prep.model_time_index().tz_convert(prep.LOCAL_TZ)
-    styles = {"1R1C": dict(color=ec.ANCHOR["grey"], lw=1.2), "5R1C": dict(color=ec.CARRIER["heat"], lw=1.4)}
+    styles = {"1R1C": dict(color=ec.HUE["grey"], lw=1.2), "5R1C": dict(color=ec.CARRIER["heat"], lw=1.4)}
     fig, axes = plt.subplots(3, 2, figsize=(13, 8), sharex=True)
     hours = np.arange(168) / 24  # [days since Monday 00:00]
     for i, scenario in enumerate(SCENARIOS):
@@ -641,7 +641,7 @@ def plot_heat_model_comparison(variant: str, out: Path, site: str = "Zurich",
         limit = res["5R1C"][1]["Q_H_max_kW"] * 1e3 / res["5R1C"][1]["A_E_m2"]
         ax_q.axhline(limit, color=ec.TEXT_LIGHT, lw=0.8, ls="--")
         ax_q.text(7, limit, "power limit ", ha="right", va="bottom", fontsize=7, color=ec.TEXT_LIGHT)
-        ax_q.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nheating [W/m²]", color=ec.SCENARIO[scenario])
+        ax_q.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nheating [W/m²]", color=ec.SCENARIO_TEXT[scenario])
         ax_t.set_ylabel("[°C]")
         ax_q.legend(fontsize=7, loc="upper left", frameon=False)
         if i == 0:
@@ -751,7 +751,7 @@ def plot_heat_carpet(runs: dict, variant: str, out: Path, site: str = "Zurich") 
         im = ax.pcolormesh(grid.columns, grid.index, np.ma.masked_less_equal(grid.to_numpy(), 0),
                            cmap=cmap, vmin=0, vmax=vmax, shading="nearest")
         fig.colorbar(im, ax=ax, pad=0.01, label="W/m²")
-        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nhour of day", color=c)
+        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\nhour of day", color=ec.SCENARIO_TEXT[scenario])
         ax.set_yticks([0, 6, 12, 18, 23])
         ax.tick_params(length=0)
     starts = pd.date_range(f"{prep.MODEL_YEAR}-01-01", periods=12, freq="MS")
@@ -823,9 +823,9 @@ def plot_heat_sensitivity(variant: str, out: Path, site: str = "Zurich") -> None
                         xytext=(4, 0), textcoords="offset points", va="center", fontsize=7)
         ax.set_yticks(range(len(rows)), [name for name, _ in rows], fontsize=8)
         ax.axvline(base, color=ec.TEXT, lw=1, zorder=4)
-        ax.set_title(f"{ec.SCENARIO_LABEL[scenario]}, base {base:.1f} kWh/m²a", color=c,
+        ax.set_title(f"{ec.SCENARIO_LABEL[scenario]}, base {base:.1f} kWh/m²a", color=ec.SCENARIO_TEXT[scenario],
                      fontsize=10, loc="left")
-        ax.grid(axis="x", color=ec.GRID, linewidth=0.6, zorder=0)
+        ax.grid(axis="x", zorder=0)
         ax.tick_params(length=0)
     axes[-1].set_xlabel("Annual space heating [kWh/m²a]")
     axes[-1].set_xlim(0, axes[-1].get_xlim()[1] * 1.08)  # room for the value labels
@@ -871,7 +871,7 @@ def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) 
         ax.stackplot(hours, week["P_app_kW"], week["P_li_kW"],
                      colors=[c, ec._light_partner(c)], labels=["appliances", "lighting"],
                      zorder=2)
-        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\n[kW]", color=c)
+        ax.set_ylabel(f"{ec.SCENARIO_LABEL[scenario]}\n[kW]", color=ec.SCENARIO_TEXT[scenario])
         ax.set_ylim(bottom=0)
         ax.set_title(f"peak {week['P_el_kW'].max():,.0f} kW, ERA {p['A_E_m2']:,.0f} m²",
                      loc="right", fontsize=8)
@@ -889,7 +889,7 @@ def plot_electricity_week(runs: dict, out: Path, month: int = 1, day: int = 15) 
 # FIGURES — Electricity import prices (spec 03)
 # =====================================================================
 # Baseline tariffs (Eq. assign). Tariffs are scenario-independent inputs, so
-# they use the violet site ramp; SIE Top (Ecublens, S3) is dashed Lausanne.
+# they use the inputs (SITE) ramp; SIE Top (Ecublens, S3) is dashed Lausanne.
 PRICE_TARIFFS = [
     ("ewz", "NNB", "Zurich", "-"),
     ("AIL", "Std grid7", "Lugano", "-"),
@@ -921,8 +921,8 @@ def plot_price_components(out: Path) -> None:
         ("levies (canton, commune)", "c_lev_Rp_kWh", "c_lev_Rp_kWh"),
         ("federal surcharge", None, None),
     ]
-    violet = ec.ANCHOR["violet"]
-    colors = [ec.with_lightness(violet, L) for L in (0.30, 0.45, 0.60, 0.75, 0.90)]
+    hue = ec.INPUT  # inputs hue (Okabe-Ito reddish purple)
+    colors = [ec.with_lightness(hue, L) for L in (0.30, 0.45, 0.60, 0.75, 0.90)]
     fig, ax = plt.subplots(figsize=(10, 4.8))
     x, ticks, labels = 0.0, [], []
     for operator, name, _, _ in PRICE_TARIFFS:
@@ -1004,10 +1004,10 @@ def plot_demand_charge(out: Path, scenario: str = "S1", site: str = "Zurich",
                                  gridspec_kw=dict(width_ratios=[2.4, 1]))
     a1.plot(local[m], P[m], color=color, lw=0.8, zorder=2)
     i = np.flatnonzero(m & counts)[np.argmax(P[m & counts])]
-    a1.plot(local[i], P[i], "o", color=ec.ANCHOR["red"], zorder=3)
+    a1.plot(local[i], P[i], "o", color=ec.HUE["red"], zorder=3)
     a1.annotate(f"billed peak {P[i]:.0f} kW × {p_dem:g} CHF/kW = {p_dem * P[i]:,.0f} CHF",
                 (local[i], P[i]), xytext=(10, 6), textcoords="offset points",
-                fontsize=8, color=ec.ANCHOR["red"])
+                fontsize=8, color=ec.HUE["red"])
     a1.set_ylim(0, P[m].max() * 1.2)
     a1.set_ylabel("Estimated grid import [kW]")
     a1.xaxis.set_major_locator(mdates.DayLocator(bymonthday=[1, 8, 15, 22, 29]))
@@ -1022,7 +1022,7 @@ def plot_demand_charge(out: Path, scenario: str = "S1", site: str = "Zurich",
                         ("demand_CHF", "demand charge (Eq. dem)", 0.60),
                         ("fixed_CHF", "fixed fees", 0.85)):
         v = cost[key] / 1e3
-        a2.bar(0, v, bottom=bottom, width=0.5, color=ec.with_lightness(ec.ANCHOR["violet"], L),
+        a2.bar(0, v, bottom=bottom, width=0.5, color=ec.with_lightness(ec.INPUT, L),
                zorder=2)
         a2.text(0.32, bottom + v / 2, f"{lab}: {v:.1f}", va="center", fontsize=8)
         bottom += v
@@ -1058,7 +1058,7 @@ def plot_grid_co2_years(out: Path, years=GRID_CO2_COMPARE_YEARS) -> None:
         print("  no grid CO2 files: run src/fetch_grid_co2.py first")
         return
     lightness = np.linspace(0.30, 0.75, len(data))
-    colors = {y: ec.with_lightness(ec.ANCHOR["violet"], L) for y, L in zip(data, lightness)}
+    colors = {y: ec.with_lightness(ec.INPUT, L) for y, L in zip(data, lightness)}
     months = list(range(1, 13))
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw=dict(width_ratios=[1.6, 1]))
     for y, d in data.items():

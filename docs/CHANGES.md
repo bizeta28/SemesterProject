@@ -6,7 +6,7 @@ date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spe
 ## 2026-12-10 · no spec · figure palette and style: aquarel "boxy_light" (option C1)
 - **Changed:** `src/empa_colors.py`: scenarios from aquarel `boxy_light.json` (S1 teal #3C9797,
   S2 green #50C950, S3 red darkened to #C73139 for deuteranopes; raw #FC6464 gives S2/S3 dE 3.6),
-  inputs stay on Okabe-Ito reddish purple #CC79A7 (Bea preferred it to boxy orange); new `BOXY`. `STYLE`: full box, black spines and ticks,
+  inputs back to Empa violet #525686 (Bea preferred it to boxy orange and Okabe-Ito purple); new `BOXY`. `STYLE`: full box, black spines and ticks,
   grid #AAAAAA. Carpet: no-heating cells white (`CARPET_EMPTY`), ramp starts at L 0.90.
   Carriers, QUAL, colormaps unchanged (Okabe-Ito, 9 Dec).
 - **Tested:** `pytest tests/test_empa_colors.py tests/test_plotting.py` (20 passed); rendered

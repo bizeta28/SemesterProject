@@ -22,7 +22,7 @@ SCENARIO             S1, S2, S3: one hue each (aquarel boxy_light)
 SCENARIO_TEXT        same hues, darker: titles and labels written in scenario colour
 scenario_site_color  scenario x site: scenario hue, site lightness
 SITE                 inputs that are the same in all scenarios (weather,
-                     demand, tariffs): Okabe-Ito reddish purple, site lightness
+                     demand, tariffs): Empa violet, site lightness
 CARRIER              energy carriers, only in energy-flow figures (never
                      together with scenario colours: the hues overlap)
 QUAL, QUAL_PAIRED    any other unordered categories
@@ -217,10 +217,10 @@ def scenario_site_color(scenario: str, site: str) -> str:
 
 
 # Figures with sites only, i.e. inputs that are the same in every scenario
-# (weather, building demand, tariffs): Okabe-Ito reddish purple, a hue no
-# scenario uses, with the same site lightness as the scenario colours.
-# Bea 10 Dec: kept purple over boxy orange. Until 9 Dec: Empa violet.
-INPUT = OKABE_ITO["reddish_purple"]  # hue of scenario-independent inputs
+# (weather, building demand, tariffs): Empa violet, a hue no scenario uses,
+# with the same site lightness as the scenario colours. Bea 10 Dec: back to
+# Empa violet (preferred over boxy orange and Okabe-Ito reddish purple).
+INPUT = ANCHOR["violet"]  # hue of scenario-independent inputs
 SITE = {site: oklch(L, 0.10, INPUT) for site, L in SITE_LIGHTNESS.items()}
 
 # Marker style per site for the "extremes" mode (filled / ring / half).
@@ -368,8 +368,7 @@ STYLE = {
     "font.size": 10,
     "axes.edgecolor": AXES_COLOR,
     "axes.labelcolor": TEXT,
-    "axes.prop_cycle": cycler(color=list(SCENARIO.values()) + [BOXY["orange"],
-                                                               OKABE_ITO["reddish_purple"]]),
+    "axes.prop_cycle": cycler(color=list(SCENARIO.values()) + [BOXY["orange"], ANCHOR["violet"]]),
     "axes.spines.top": True,
     "axes.spines.right": True,
     "axes.xmargin": 0.02,

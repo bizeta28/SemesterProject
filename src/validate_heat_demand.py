@@ -98,27 +98,17 @@ def load_solace(raw_dir: Path = RAW_NEST) -> pd.DataFrame:
     return hourly
 
 
-def load_model(setback: bool = True, model: str | None = None) -> pd.DataFrame:
+def load_model(setback: bool = False, model: str | None = None) -> pd.DataFrame:
     """Spec 01 hourly space heating of S1 Zurich [kW] with its weather, UTC index.
 
-    setback=False sets the setback depth to 0 K for every use (the spec 01
-    "no setback" sensitivity). Used because SolAce runs ~22 degC day and night,
+    setback=True switches on the CESAR-P setback (spec 01 sensitivity since
+    D-022; the base has none). The no-setback run is the like-for-like one because SolAce runs ~22 degC day and night,
     every day of the week (setp_office, Dec-Feb hourly means 21.5-22.4 degC),
     so the like-for-like control comparison is the model without setback.
     model: "1R1C" or "5R1C"; None = prep.HEAT_MODEL.
     """
-    if setback:
+    with mock.patch.object(prep, "SETBACK", setback):
         profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION, model=model)
-    else:
-        original = prep.building_parameters
-
-        def no_setback(*args, **kwargs):
-            p = original(*args, **kwargs)
-            p["setback_K"] = {u: 0.0 for u in p["setback_K"]}
-            return p
-
-        with mock.patch.object(prep, "building_parameters", no_setback):
-            profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION, model=model)
     weather = prep.load_meteoswiss(STATION)
     df = pd.DataFrame(
         {
@@ -240,16 +230,17 @@ def main() -> None:
     nest = normalise(load_solace())
     runs = {}
     for m in ("1R1C", "5R1C"):
-        runs[f"{m}_base"] = (normalise(load_model(True, m)), f"S1_{m}_vs_nest_solace", f", {m}")
-        runs[f"{m}_no_setback"] = (normalise(load_model(False, m)),
-                                   f"S1_{m}_no_setback_vs_nest_solace", f", {m}, no setback")
+        runs[f"{m}_base_no_setback"] = (normalise(load_model(False, m)),
+                                        f"S1_{m}_vs_nest_solace", f", {m}, base (no setback)")
+        runs[f"{m}_setback_3K"] = (normalise(load_model(True, m)),
+                                   f"S1_{m}_setback_vs_nest_solace", f", {m}, 3 K setback (sens.)")
     for key, (model, fig_name, note) in runs.items():
         print("Saved", plot(model, nest, name=fig_name, model_note=note))
     for name, df in [(k, v[0]) for k, v in runs.items()] + [("nest", nest)]:
         par, _ = par_and_duration(df)
         w = mean_week(df)
         hs = heating_season(df)
-        print(f"{name:16s} heating-season hours with data: {hs['Q_H_kW'].notna().sum():6d}  "
+        print(f"{name:20s} heating-season hours with data: {hs['Q_H_kW'].notna().sum():6d}  "
               f"PAR per season: {par.round(2).to_dict()}  "
               f"weekend/weekday: {weekend_ratio(w):.2f}  "
               f"share of heating-season hours with Q_H > 0: {(hs['Q_H_kW'] > 0).mean():.2f}")

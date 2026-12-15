@@ -246,9 +246,17 @@ CEA_USE = {"office": "OFFICE", "hospital": "HOSPITAL", "lab": "LAB"}
 ETA_HR = {"office": 0.0, "hospital": 0.0, "lab": 0.0}
 ETA_HR_RETROFIT = {"office": 0.0, "hospital": 0.73, "lab": 0.68}  # sensitivity
 
-# CESAR-P SIA 2024 nominal profile used for the setback depth of each use type.
-# CESAR-P has no lab profile: lab uses the office depth (assumption); 
-# Sensitivity 0 K (no setback)
+# Setback (D-022, D-023, Bea 15 Dec 2026): NO setback in the base, all scenarios.
+# Reason: brief 05 shape comparison with measured NEST SolAce heating (no
+# setback, ~22 degC 24/7): the model with setback gave PAR 7.1 and weekend/weekday
+# 0.28 vs measured 3.6-5.7 and 1.02; without setback 3.9 and 1.03.
+# SENSITIVITY: SETBACK = True -> CESAR-P depths below (office/lab 3 K); also 9 K
+# (CEA) in the plotting tornado. To be discussed with the supervisors.
+SETBACK = False
+
+# CESAR-P SIA 2024 nominal profile used for the setback depth of each use type
+# (only used when SETBACK = True). CESAR-P has no lab profile: lab uses the
+# office depth (assumption).
 CESARP_PROFILE = {
     "office": "SIA2024_OFFICE_nominal.csvy",
     "hospital": "SIA2024_HOSPITAL_nominal.csvy",
@@ -555,7 +563,7 @@ def building_parameters(scenario: str, period: str = BASE_PERIOD) -> dict:
         "C_kWh_K": C,
         "use_shares": shares,
         "use": use,
-        "setback_K": {u: cesarp_setback(u) for u in shares},
+        "setback_K": {u: cesarp_setback(u) if SETBACK else 0.0 for u in shares},  # D-022
         "eta_HR": {u: ETA_HR[u] for u in shares},
     }
 

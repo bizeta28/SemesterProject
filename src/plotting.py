@@ -800,11 +800,12 @@ def plot_heat_sensitivity(variant: str, out: Path, site: str = "Zurich") -> None
             "infiltration divisor 30 / 10": (h(N_INF_DIVISOR=30.0), h(N_INF_DIVISOR=10.0)),
             # A_E = f * A_fp * n_fl (prep.ERA_FACTOR)
             "ERA factor 0.95 / 0.75": (h(ERA_FACTOR=0.95), h(ERA_FACTOR=0.75)),
-            # setback depth: base = CESAR-P (office/lab 3 K); 9 K = CEA Ths_setb 12 degC
-            # (office, lab); the hospital schedule has no setback hours, so it is unchanged
-            "setback 0 K / 9 K (base 3 K)": (
-                h(cesarp_setback=lambda use: 0.0),
-                h(cesarp_setback=lambda use, f=prep.cesarp_setback: f(use) if use == "hospital" else 9.0)),
+            # setback depth: base = none (D-022); 3 K = CESAR-P (office/lab), 9 K = CEA
+            # Ths_setb 12 degC (office, lab); the hospital schedule has no setback hours
+            "setback 3 K / 9 K (base 0 K)": (
+                h(SETBACK=True),
+                h(SETBACK=True,
+                  cesarp_setback=lambda use, f=prep.cesarp_setback: f(use) if use == "hospital" else 9.0)),
             # prep.ETA_HR_RETROFIT: 0.73 hospital, 0.68 lab, office stays 0
             "heat recovery retrofit / 0 (base)": (h(ETA_HR=dict(prep.ETA_HR_RETROFIT)), base),
             "envelope 2011-2019 / 1971-1980 (base)": (h(period="2011-2019"), base),

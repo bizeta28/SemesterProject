@@ -200,9 +200,9 @@ class Run:
         cap = self.scalar("V_TechCap", S_Hub=hub, S_Tech=x)
         if d.empty or cap <= 0:
             return pd.Series(0.0, index=T)
-        s = d.groupby(d["S_TimeHorizon"].astype(int))["var_value"].sum().sort_index()
-        full = s.reindex(range(s.index.min(), s.index.min() + N), fill_value=0.0).to_numpy()
-        return pd.Series(full / cap, index=T)
+        # zeros are not written: reindex on the full horizon 1..N, never from the first non-zero step
+        s = d.groupby(d["S_TimeHorizon"].astype(int))["var_value"].sum()
+        return pd.Series(s.reindex(T, fill_value=0.0).to_numpy() / cap, index=T)
 
     def tariff(self, hub: str) -> tuple[str, str]:
         """(operator, tariff) as in src/build_cases.py (spec 03)."""
@@ -452,6 +452,16 @@ def plot_costs(run: Run, hub: str, out: Path) -> None:
 # =====================================================================
 # 6 TYPICAL WEEKS
 # =====================================================================
+def _flow_color(key: str, i: int) -> str:
+    """Colour of a flow in the weeks plot: the tech's colour (charge = paler), else QUAL."""
+    for prefix, (lab, color) in TECH_LABEL.items():
+        if key.startswith(lab):
+            if key.endswith(" charge") or key.endswith(" (in)"):
+                return ec.with_lightness(color, 0.85, 0.5)
+            return color
+    return ec.QUAL[i % len(ec.QUAL)]
+
+
 def plot_weeks(run: Run, hub: str, out: Path) -> None:
     loc = local_index()
     price = run.input_profile("basic/profiles/import_co2_price.csv", hub_id=hub, profile_key="price")
@@ -470,7 +480,7 @@ def plot_weeks(run: Run, hub: str, out: Path) -> None:
             for i, (k, s) in enumerate(f.items()):
                 v = s[sel].to_numpy()
                 color = (IMPORT_COLOR if k == "grid import" else EXPORT_COLOR if k == "export"
-                         else ec.QUAL[i % len(ec.QUAL)])
+                         else _flow_color(k, i))
                 if (v >= 0).all():
                     ax.fill_between(x, pos_b, pos_b + v, step="post", color=color, lw=0, label=k)
                     pos_b += v

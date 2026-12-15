@@ -98,16 +98,17 @@ def load_solace(raw_dir: Path = RAW_NEST) -> pd.DataFrame:
     return hourly
 
 
-def load_model(setback: bool = True) -> pd.DataFrame:
+def load_model(setback: bool = True, model: str | None = None) -> pd.DataFrame:
     """Spec 01 hourly space heating of S1 Zurich [kW] with its weather, UTC index.
 
     setback=False sets the setback depth to 0 K for every use (the spec 01
     "no setback" sensitivity). Used because SolAce runs ~22 degC day and night,
     every day of the week (setp_office, Dec-Feb hourly means 21.5-22.4 degC),
     so the like-for-like control comparison is the model without setback.
+    model: "1R1C" or "5R1C"; None = prep.HEAT_MODEL.
     """
     if setback:
-        profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION)
+        profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION, model=model)
     else:
         original = prep.building_parameters
 
@@ -117,7 +118,7 @@ def load_model(setback: bool = True) -> pd.DataFrame:
             return p
 
         with mock.patch.object(prep, "building_parameters", no_setback):
-            profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION)
+            profiles, _ = prep.simulate_heat_demand(SCENARIO, STATION, model=model)
     weather = prep.load_meteoswiss(STATION)
     df = pd.DataFrame(
         {
@@ -222,7 +223,7 @@ def plot(model: pd.DataFrame, nest: pd.DataFrame, out: Path = OUT,
     ax.set_ylabel("Hourly heating / heating-season mean [-]")
     ax.set_title("(d) Mean week (Oct-Apr)")
     ax.grid(True)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=7, loc="lower left")
 
     fig.text(0.01, 0.01,
              "Shapes only: each profile divided by its own Oct-Apr mean. "
@@ -237,11 +238,11 @@ def plot(model: pd.DataFrame, nest: pd.DataFrame, out: Path = OUT,
 
 def main() -> None:
     nest = normalise(load_solace())
-    runs = {
-        "model_base": (normalise(load_model(setback=True)), "S1_vs_nest_solace", ""),
-        "model_no_setback": (normalise(load_model(setback=False)),
-                             "S1_no_setback_vs_nest_solace", ", no setback"),
-    }
+    runs = {}
+    for m in ("1R1C", "5R1C"):
+        runs[f"{m}_base"] = (normalise(load_model(True, m)), f"S1_{m}_vs_nest_solace", f", {m}")
+        runs[f"{m}_no_setback"] = (normalise(load_model(False, m)),
+                                   f"S1_{m}_no_setback_vs_nest_solace", f", {m}, no setback")
     for key, (model, fig_name, note) in runs.items():
         print("Saved", plot(model, nest, name=fig_name, model_note=note))
     for name, df in [(k, v[0]) for k, v in runs.items()] + [("nest", nest)]:

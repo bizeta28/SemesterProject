@@ -426,3 +426,7 @@ date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spe
 - **Tested:** `python -m py_compile` only. Nothing run in the cloud (Bea runs prep and the solve locally).
 - **Open issues:** HP_air cap_max 126 kW = S1 design heating load, so with the booster's MT draw it can bind in the design-limit hours (the build script prints a warning); PV area 400 m² is the old NEST value, not the S1 roof; empty network YAMLs and the combined price + CO2 import profile are untested in ehubx d436c9b.
 
+
+## 2026-12-15 · spec 04 plots · grid CO2 model input only
+- `plotting.py`: `PLOT_GRID_CO2_INPUT` → `grid_co2/grid_co2_input.png` (hourly base profile on the 2027 axis + 7-day mean; mean day winter / transition / summer, local time) and `PLOT_GRID_CO2_CARPET` → `grid_co2/grid_co2_carpet.png` (day × hour, violet ramp, capped at P99.5). Both skip with a message if the EM files are missing.
+- Tested: rendered on synthetic EM files only (real data is on Bea's laptop); `pytest tests/test_plotting.py`.

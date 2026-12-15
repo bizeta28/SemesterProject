@@ -66,6 +66,8 @@ PLOT_PRICE_COMPONENTS = True  # spec 03: per-kWh import price split into compone
 PLOT_PRICE_WEEK = True  # spec 03: hourly import price over one week, local time
 PLOT_DEMAND_CHARGE = True  # spec 03: demand charge on the monthly peak, S1 Zurich estimate
 PLOT_GRID_CO2_YEARS = True  # spec 04: grid CO2 intensity, monthly mean and spread per year (needs EM files)
+PLOT_GRID_CO2_INPUT = True  # spec 04: model input only (base profile on the 2027 axis): year + mean days
+PLOT_GRID_CO2_CARPET = True  # spec 04: model input only, carpet plot day x hour
 GRID_CO2_COMPARE_YEARS = (2024, 2025, 2026)  # years in the comparison; missing files are skipped
 PLOT_COP_HOURLY = True  # spec 05: hourly COP of HP_air over the year, one panel per site
 PLOT_COP_CARPET = True  # spec 05: COP carpet (day of year x hour of day), Zurich
@@ -1351,6 +1353,84 @@ def plot_eer_sensitivity(variant: str, out: Path) -> None:
             + f" Weights: degree-hours above {T_COOL_BASE_C:.0f} °C (proxy for cooling demand).", top=0.97)
 
 
+def _grid_co2_input_local() -> pd.Series | None:
+    """Base model input e_imp_t [g CO2/kWh] (spec 04, Eq. eimp) on the 2027 axis,
+    indexed in local time. None if the EM files are missing."""
+    try:
+        e = prep.import_co2() * 1e3
+    except (FileNotFoundError, ValueError) as err:
+        print(f"  grid CO2 input not plotted: {err}")
+        return None
+    return pd.Series(e.to_numpy(), index=prep.model_time_index().tz_convert(prep.LOCAL_TZ))
+
+
+def _grid_co2_footnote() -> str:
+    return (f"Source: Electricity Maps, zone {prep.GRID_CO2_ZONE}, {prep.GRID_CO2_FACTOR} emission "
+            f"factors, consumption mix; base '{prep.GRID_CO2_BASE}' mapped to {prep.MODEL_YEAR} "
+            "weekdays (spec 04). Local time.")
+
+
+def plot_grid_co2_input(out: Path) -> None:
+    """Model input only. Left: hourly values over the year + 7-day centred
+    rolling mean. Right: mean day in winter (Dec-Feb), transition (Mar-May,
+    Sep-Nov) and summer (Jun-Aug)."""
+    e = _grid_co2_input_local()
+    if e is None:
+        return
+    violet = ec.ANCHOR["violet"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw=dict(width_ratios=[2.2, 1]))
+    a1.plot(e.index, e.values, color=ec.with_lightness(violet, 0.80), lw=0.4, zorder=1,
+            label="hourly")
+    a1.plot(e.index, e.rolling(7 * 24, center=True, min_periods=24).mean(), color=violet,
+            lw=1.8, zorder=2, label="7-day mean")
+    a1.set_ylim(bottom=0)
+    a1.set_ylabel("Carbon intensity [g CO$_2$/kWh]")
+    a1.xaxis.set_major_locator(mdates.MonthLocator())
+    a1.xaxis.set_major_formatter(mdates.DateFormatter("%b", tz=e.index.tz))
+    a1.set_title(f"Hourly model input, mean {e.mean():.0f} g/kWh", loc="left", fontsize=9)
+    a1.legend(frameon=False, fontsize=8, loc="upper center")
+    seasons = (("winter (Dec–Feb)", (12, 1, 2), 0.30), ("transition (Mar–May, Sep–Nov)",
+               (3, 4, 5, 9, 10, 11), 0.50), ("summer (Jun–Aug)", (6, 7, 8), 0.70))
+    for lab, months, L in seasons:
+        sel = e.index.month.isin(months)
+        day = e[sel].groupby(e.index.hour[sel]).mean()
+        a2.plot(day.index, day.values, color=ec.with_lightness(violet, L), lw=1.8, zorder=2,
+                label=f"{lab}: {e[sel].mean():.0f}")
+    a2.set_xticks(range(0, 24, 6))
+    a2.set_xlabel("Hour of day (local time)")
+    a2.set_ylim(bottom=0)
+    a2.set_title("Mean day per season [g/kWh]", loc="left", fontsize=9)
+    a2.legend(frameon=False, fontsize=7)
+    for a in (a1, a2):
+        _fmt_ax(a)
+    _finish(fig, out, "grid_co2_input", _grid_co2_footnote())
+
+
+def plot_grid_co2_carpet(out: Path) -> None:
+    """Model input only, carpet plot: day of year (x) x hour of day (y), local
+    time. Violet ramp, capped at the 99.5th percentile."""
+    e = _grid_co2_input_local()
+    if e is None:
+        return
+    grid = (pd.DataFrame({"day": e.index.day_of_year, "hour": e.index.hour, "e": e.to_numpy()})
+            .pivot_table(index="hour", columns="day", values="e"))
+    violet = ec.ANCHOR["violet"]
+    cmap = LinearSegmentedColormap.from_list(
+        "grid_co2", [ec.with_lightness(violet, 0.95, 0.3), violet, ec.with_lightness(violet, 0.22, 0.9)])
+    fig, ax = plt.subplots(figsize=(11, 3.8))
+    im = ax.pcolormesh(grid.columns, grid.index, grid.to_numpy(), cmap=cmap, vmin=0,
+                       vmax=np.nanpercentile(grid.to_numpy(), 99.5), shading="nearest")
+    fig.colorbar(im, ax=ax, pad=0.01, label="g CO$_2$/kWh")
+    ax.set_ylabel("hour of day")
+    ax.set_yticks([0, 6, 12, 18, 23])
+    starts = pd.date_range(f"{prep.MODEL_YEAR}-01-01", periods=12, freq="MS")
+    ax.set_xticks(starts.dayofyear, [d.strftime("%b") for d in starts])
+    ax.tick_params(length=0)
+    ax.set_title("Grid carbon intensity, model input (hourly)", loc="left", fontsize=9)
+    _finish(fig, out, "grid_co2_carpet", _grid_co2_footnote()
+            + " White cell in late March = hour skipped at the spring clock change.")
+
+
 # =====================================================================
 # MAIN
 # =====================================================================
@@ -1421,6 +1501,10 @@ def main(variant: str = VARIANT, out: Path = OUTPUT_FOLDER) -> None:
             plot_demand_charge(price_dir)
         if PLOT_GRID_CO2_YEARS:
             plot_grid_co2_years(co2_dir)
+        if PLOT_GRID_CO2_INPUT:
+            plot_grid_co2_input(co2_dir)
+        if PLOT_GRID_CO2_CARPET:
+            plot_grid_co2_carpet(co2_dir)
         if PLOT_COP_HOURLY:
             plot_cop_hourly(variant, cop_dir)
         if PLOT_COP_CARPET:

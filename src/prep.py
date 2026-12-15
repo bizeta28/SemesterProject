@@ -1092,7 +1092,7 @@ def write_hp_cop(
 
     ``heat_pumps`` lists (stage_id, tech_id, ec_id, station); ec_id = heat
     output carrier (MT). HP_air is an ehubx ``conversion`` tech (decided
-    15 Dec 2026, D-016): input electricity, the heat output's ``out_eff`` points
+    15 Dec 2026, D-018): input electricity, the heat output's ``out_eff`` points
     to this file, so heat out = COP_t * electricity in; the ambient heat is not
     a carrier. ehubx keys this file by (stage, tech, ec), not by hub, so each
     site needs its own HP tech id. Same layout as write_chiller_eer.

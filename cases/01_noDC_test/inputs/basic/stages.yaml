@@ -1,9 +1,9 @@
-# Case 01_noDC_test (brief tasks/03_hub_test_noDC.md, D-014 to D-016).
+# Case 01_noDC_test (brief tasks/03_hub_test_noDC.md, D-016 to D-018).
 # Plumbing test only: placeholder costs, results never used.
 system_params:
   trl_threshold:
   # SFOE imputed interest rate (WACC) 2026, "General photovoltaic systems: 3.75%"
-  # (bfe.admin.ch, WACC page; D-016). Used for all techs. Sensitivity: 0.0458 (2025), 0.1 (old fork).
+  # (bfe.admin.ch, WACC page; D-018). Used for all techs. Sensitivity: 0.0458 (2025), 0.1 (old fork).
   interest_rate_def: 0.0375
   num_times_horizon: 8760  # t = 1 <-> 1 Jan 2027 00:00 UTC (prep.py time convention)
   currency_unit: CHF

@@ -34,7 +34,7 @@ SCENARIO = "S1"      # building scenario of spec 01/02 (SME office)
 SITE = "Zurich"
 STATION = prep.SITE_STATIONS[SITE]  # SMA
 SOLAR_EC = "SOL_ZH"
-PV_AREA_M2 = 400.0   # PLACEHOLDER old fork (D-016); = cap_max of PV_ZH in hubs.yaml
+PV_AREA_M2 = 400.0   # PLACEHOLDER old fork (D-018); = cap_max of PV_ZH in hubs.yaml
 
 # cap_max in hubs.yaml, repeated here only for the check below [kW]
 CAP_MAX_KW = {"HP_AIR_ZH": 126.0, "HP_BOOST_ZH": 100.0, "CH_ZH": 200.0}

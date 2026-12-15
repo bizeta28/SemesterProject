@@ -1,8 +1,8 @@
-# Case 01_noDC_test (brief tasks/03_hub_test_noDC.md, D-014 to D-016).
+# Case 01_noDC_test (brief tasks/03_hub_test_noDC.md, D-016 to D-018).
 # PLACEHOLDER costs: HEATWISE D7.2 (2025), Table 4 (conversion, EUR) and Table 5
-# (storage, CHF), pp. 35-36; grey literature. EUR = CHF 1:1 (D-016).
+# (storage, CHF), pp. 35-36; grey literature. EUR = CHF 1:1 (D-018).
 # The fixed ~5 kCHF installation cost of D7.2 (p. 34) is left empty on purpose:
-# it would activate the install binaries (D-016). opex_per_cap is per year.
+# it would activate the install binaries (D-018). opex_per_cap is per year.
 # interest_rate: empty = interest_rate_def in stages.yaml.
 
 techs:
@@ -15,7 +15,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 1075 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 1075 (fixed), left empty (D-018)
     capex_per_cap: 280 CHF/m^2     # PLACEHOLDER D7.2 Tab.4 PV
     one_time_opex:
     opex_per_cap: 2.6 CHF/m^2      # PLACEHOLDER D7.2 Tab.4 PV
@@ -31,7 +31,7 @@ techs:
   solar_params:
     curtail_max_rel:               # default 1: curtailment allowed
 
-# Air-source heat pump, ambient air -> MT. ehubx conversion (D-016): the ambient
+# Air-source heat pump, ambient air -> MT. ehubx conversion (D-018): the ambient
 # heat is not a carrier; heat out = COP_t * electricity in. COP_t from spec 05.
 - tech_id: HP_AIR_ZH
   type: conversion
@@ -41,7 +41,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-018)
     capex_per_cap: 1100 CHF/kW     # PLACEHOLDER D7.2 Tab.4 HP_AW (a DC-exhaust 25->35 degC unit: cost only)
     one_time_opex:
     opex_per_cap: 22 CHF/kW        # PLACEHOLDER D7.2 Tab.4 HP_AW
@@ -58,7 +58,7 @@ techs:
       out_eff: profiles/hp_air_cop.csv   # spec 05 (Vosa 2026), written by prep.write_hp_cop
     main_out_ec: MT                # capacity = heat output [kW]
 
-# Booster heat pump MT (55 degC) -> HT (65 degC) for DHW. Constant COP (D-015).
+# Booster heat pump MT (55 degC) -> HT (65 degC) for DHW. Constant COP (D-017).
 # Energy balance per kWh electricity: 1 El + (COP - 1) MT -> COP HT.
 - tech_id: HP_BOOST_ZH
   type: conversion
@@ -68,7 +68,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-018)
     capex_per_cap: 900 CHF/kW      # PLACEHOLDER D7.2 Tab.4 HP_WW
     one_time_opex:
     opex_per_cap: 20 CHF/kW        # PLACEHOLDER D7.2 Tab.4 HP_WW
@@ -84,7 +84,7 @@ techs:
     main_in_ec: El
     out_ecs:
     - ec_id: HT
-      out_eff: 4.5 kWh/kWh         # PLACEHOLDER COP, D7.2 Tab.4 HP_WW (35->65 degC; ours 55->65). Lorenz = later option (D-015)
+      out_eff: 4.5 kWh/kWh         # PLACEHOLDER COP, D7.2 Tab.4 HP_WW (35->65 degC; ours 55->65). Lorenz = later option (D-017)
     main_out_ec: HT
 
 # Air-cooled chiller, El -> LT. EER_t from spec 06. Condenser heat to ambient (not a carrier).
@@ -96,7 +96,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 5000 (fixed), left empty (D-018)
     capex_per_cap: 670 CHF/kW      # PLACEHOLDER D7.2 Tab.4 Chiller
     one_time_opex:
     opex_per_cap: 17 CHF/kW        # PLACEHOLDER D7.2 Tab.4 Chiller
@@ -122,7 +122,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-018)
     capex_per_cap: 90 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
     one_time_opex:
     opex_per_cap: 0.9 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
@@ -130,8 +130,8 @@ techs:
     co2_per_cap: 10 kg/kWh         # PLACEHOLDER D7.2 Tab.5
   storage_params:
     ec: MT
-    charge_max: 1 1/h              # PLACEHOLDER old fork ("to be revised from NEST wiki"), D-016
-    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-016
+    charge_max: 1 1/h              # PLACEHOLDER old fork ("to be revised from NEST wiki"), D-018
+    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-018
     soc_min: 0                     # D7.2 Tab.5
     soc_max: 1                     # D7.2 Tab.5
     in_eff: 0.95                   # PLACEHOLDER D7.2 Tab.5
@@ -146,7 +146,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-018)
     capex_per_cap: 90 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
     one_time_opex:
     opex_per_cap: 0.9 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
@@ -154,8 +154,8 @@ techs:
     co2_per_cap: 10 kg/kWh         # PLACEHOLDER D7.2 Tab.5
   storage_params:
     ec: HT
-    charge_max: 1 1/h              # PLACEHOLDER old fork, D-016
-    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-016
+    charge_max: 1 1/h              # PLACEHOLDER old fork, D-018
+    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-018
     soc_min: 0
     soc_max: 1
     in_eff: 0.95                   # PLACEHOLDER D7.2 Tab.5
@@ -170,7 +170,7 @@ techs:
     unit_cap_min:
   costs:
     interest_rate:
-    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-016)
+    one_time_capex:                # D7.2: 1000 (fixed), left empty (D-018)
     capex_per_cap: 90 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
     one_time_opex:
     opex_per_cap: 0.9 CHF/kWh      # PLACEHOLDER D7.2 Tab.5
@@ -178,8 +178,8 @@ techs:
     co2_per_cap: 10 kg/kWh         # PLACEHOLDER D7.2 Tab.5
   storage_params:
     ec: LT
-    charge_max: 1 1/h              # PLACEHOLDER old fork, D-016
-    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-016
+    charge_max: 1 1/h              # PLACEHOLDER old fork, D-018
+    discharge_max: 1 1/h           # PLACEHOLDER old fork, D-018
     soc_min: 0
     soc_max: 1
     in_eff: 0.95                   # PLACEHOLDER D7.2 Tab.5

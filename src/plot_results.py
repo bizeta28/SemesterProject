@@ -273,8 +273,8 @@ def _annual_links(run: Run, hub: str) -> list[tuple[str, str, float, str]]:
         gain = sum(outs.values()) - sum(ins.values())
         if gain > 0 and not x.startswith("CH_"):  # heat pumps: ambient heat
             L.append(("Ambient air", lab, gain, ec.with_lightness(ec.CARRIER["heat"], 0.88, 0.4)))
-        if x.startswith("CH_"):  # chiller: heat rejected = El in + cooling out
-            L.append((lab, "Heat rejected", sum(outs.values()) + sum(ins.values()), ec.TEXT_LIGHT))
+        # chiller: only El in and cooling out are drawn; the heat it rejects to
+        # ambient (El + cooling) is left out, else the node looks 2x too big
     for e in CARRIERS:
         d = MWh(run.ts("V_DemandSupply", S_Hub=hub, S_Ec=e))
         L.append((e, f"{CARRIER_LABEL[e].split(' (')[0]} demand", d, CARRIER_COLOR[e]))
@@ -328,7 +328,7 @@ def plot_sankey(run: Run, hub: str, out: Path) -> None:
     ax.axis("off")
     ax.set_title("Annual energy flows [MWh/a]", loc="left")
     _finish(fig, out, f"2_sankey_{hub}", _foot(run, hub)
-            + " Ambient heat = HP output - inputs; heat rejected = chiller El + cooling.")
+            + " Ambient heat = HP output - inputs. Chiller: El in, cooling out (heat rejected to ambient not drawn).")
 
 
 # =====================================================================

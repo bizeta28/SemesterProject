@@ -1,0 +1,5 @@
+# PV feed-in: price 0 (D-016, old fork; placeholder). Sensitivity: 6 Rp/kWh federal
+# minimum for plants < 30 kW from 2026 (UVEK report, Feb 2025). No CO2 credit (spec 04).
+- stages: S1
+  hubs: ZH
+  ec: El

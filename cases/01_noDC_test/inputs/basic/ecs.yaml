@@ -1,0 +1,11 @@
+ecs:
+- ec_id: El      # electricity
+  unit: kWh
+- ec_id: SOL_ZH  # solar irradiation on the Zurich roof (one solar carrier per site)
+  unit: kWh
+- ec_id: MT      # space heating network, 55/45 degC
+  unit: kWh
+- ec_id: HT      # DHW network, 65/45 degC
+  unit: kWh
+- ec_id: LT      # cooling network, 7/14 degC
+  unit: kWh

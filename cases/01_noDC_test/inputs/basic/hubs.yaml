@@ -1,0 +1,33 @@
+# One hub: Zurich, S1 office building, no data centre (brief 03).
+# cap_max is needed by ehubx for its big-M (tech_model.py). Values from the old
+# fork case 4_WH+PV+DHN+Flex (NEST), HP_air = S1 design heating load (D-018).
+# PLACEHOLDER: src/build_cases.py prints the S1 peaks next to these.
+tech_lists:
+- tech_list_id: TL_ZH
+  techs: [PV_ZH, HP_AIR_ZH, HP_BOOST_ZH, CH_ZH, TES_MT_ZH, TES_HT_ZH, TES_LT_ZH]
+
+hubs:
+- hub_id: ZH
+  allowed_tech_lists: TL_ZH
+  techs:
+  - tech_id: PV_ZH
+    tech_params:
+      cap_max: 400 m^2   # old fork; = area in solar_areas.csv
+  - tech_id: HP_AIR_ZH
+    tech_params:
+      cap_max: 126 kW    # heat output; S1 design heating load (spec 01, Eq. QHmax)
+  - tech_id: HP_BOOST_ZH
+    tech_params:
+      cap_max: 100 kW    # heat output; old fork HP_WW
+  - tech_id: CH_ZH
+    tech_params:
+      cap_max: 200 kW    # cooling output; old fork Chiller
+  - tech_id: TES_MT_ZH
+    tech_params:
+      cap_max: 200 kWh   # old fork
+  - tech_id: TES_HT_ZH
+    tech_params:
+      cap_max: 200 kWh   # old fork
+  - tech_id: TES_LT_ZH
+    tech_params:
+      cap_max: 200 kWh   # old fork

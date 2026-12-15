@@ -1,0 +1,4 @@
+# Written by src/build_cases.py: MT = space heating, HT = DHW, LT = space
+# cooling (spec 01), El = non-IT building electricity (spec 02). S1 office, Zurich.
+demand_profiles:
+- profiles/demands.csv

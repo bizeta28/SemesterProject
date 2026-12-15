@@ -913,6 +913,29 @@ def write_solar_irradiation(
     return values
 
 
+def write_demands(path: Path, demands: dict[tuple[str, str, str], pd.Series]) -> pd.DataFrame:
+    """Write the ehubx demand profile file [kW] (basic/profiles, listed in demands.yaml).
+
+    ``demands`` maps (ec_id, stage_id, hub_id) to an hourly series on the model
+    axis t = 1..8760 [kW]. Header rows as in the ehubx demo: ec_id, stage_id,
+    hub_id, unit.
+    """
+    values = pd.DataFrame({k: v.to_numpy() for k, v in demands.items()},
+                          index=pd.RangeIndex(1, N_HOURS + 1, name="t")).round(3)
+    keys = list(demands)
+    _write_ehubx_csv(
+        path,
+        {
+            "ec_id": [k[0] for k in keys],
+            "stage_id": [k[1] for k in keys],
+            "hub_id": [k[2] for k in keys],
+            "unit": ["kW"] * len(keys),
+        },
+        values,
+    )
+    return values
+
+
 def write_hp_source_temperature(
     path: Path,
     heat_pumps: list[tuple[str, str, str, str]],
@@ -1065,26 +1088,30 @@ def write_hp_cop(
     statistic: str = SCOP_STATISTIC,
     f_field: float = F_FIELD,
 ) -> pd.DataFrame:
-    """Write the ehubx heat-pump profile file with ``cop`` [-] (spec 05, "Output to ehubx").
+    """Write the ehubx conversion-efficiency profile with the HP_air COP [kW/kW].
 
-    ``heat_pumps`` lists (stage_id, hub_id, tech_id, station). The tech in
-    techs.yaml points to this file with ``heatpump_params: profile_path``.
-    With ``cop`` given, ehubx uses it directly (no cop_factor, no temp_heat_in).
-    Unit "1" = dimensionless, as in the ehubx example HPCOPprofile.csv.
+    ``heat_pumps`` lists (stage_id, tech_id, ec_id, station); ec_id = heat
+    output carrier (MT). HP_air is an ehubx ``conversion`` tech (decided
+    15 Dec 2026, D-018): input electricity, the heat output's ``out_eff`` points
+    to this file, so heat out = COP_t * electricity in; the ambient heat is not
+    a carrier. ehubx keys this file by (stage, tech, ec), not by hub, so each
+    site needs its own HP tech id. Same layout as write_chiller_eer.
+    (Before 15 Dec this wrote the ``heatpump_params: profile_path`` format,
+    profile_key ``cop``; the ``heatpump`` type needs cooling carriers too and
+    would give the HP a second cooling efficiency next to the chiller.)
     """
     columns = {}
-    for s, h, x, station in heat_pumps:
-        columns[(s, h, x)] = hp_air_cop(station, variant, T_sup_design_C, statistic, f_field)
+    for s, x, e, station in heat_pumps:
+        columns[(s, x, e)] = hp_air_cop(station, variant, T_sup_design_C, statistic, f_field)
     values = pd.DataFrame(columns)
     n = len(heat_pumps)
     _write_ehubx_csv(
         path,
         {
             "stage_id": [hp[0] for hp in heat_pumps],
-            "hub_id": [hp[1] for hp in heat_pumps],
-            "tech_id": [hp[2] for hp in heat_pumps],
-            "profile_key": ["cop"] * n,
-            "unit": ["1"] * n,
+            "tech_id": [hp[1] for hp in heat_pumps],
+            "ec_id": [hp[2] for hp in heat_pumps],
+            "unit": ["kW/kW"] * n,
         },
         values,
     )

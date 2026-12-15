@@ -319,12 +319,13 @@ def test_hp_air_cop_zurich():
 
 def test_write_hp_cop(tmp_path):
     path = tmp_path / "hp_cop.csv"
-    hps = [("S1", "H_ZH", "HP_air", "SMA"), ("S1", "H_LU", "HP_air", "LUG")]
+    hps = [("S1", "HP_AIR_ZH", "MT", "SMA"), ("S1", "HP_AIR_LU", "MT", "LUG")]
     prep.write_hp_cop(path, hps)
     lines = path.read_text().splitlines()
-    assert lines[3] == "profile_key,cop,cop"
-    assert lines[4] == "unit,1,1"
-    assert len(lines) == 5 + 8760
+    assert lines[1] == "tech_id,HP_AIR_ZH,HP_AIR_LU"
+    assert lines[2] == "ec_id,MT,MT"
+    assert lines[3] == "unit,kW/kW,kW/kW"
+    assert len(lines) == 4 + 8760
 
 
 # --- chiller EER (spec 06) ---------------------------------------------------

@@ -1,7 +1,7 @@
 # One hub: Zurich, S1 office building, no data centre (brief 03).
 # cap_max is needed by ehubx for its big-M (tech_model.py). Values from the old
 # fork case 4_WH+PV+DHN+Flex (NEST), HP_air = S1 design heating load (D-018).
-# PLACEHOLDER: src/build_01_noDC_test.py prints the S1 peaks next to these.
+# PLACEHOLDER: src/build_cases.py prints the S1 peaks next to these.
 tech_lists:
 - tech_list_id: TL_ZH
   techs: [PV_ZH, HP_AIR_ZH, HP_BOOST_ZH, CH_ZH, TES_MT_ZH, TES_HT_ZH, TES_LT_ZH]

@@ -1,5 +1,5 @@
 # Grid electricity: hourly price (spec 03, ewz default LV tariff of S1) and
-# CO2 (spec 04) in one file written by src/build_01_noDC_test.py. The file is
+# CO2 (spec 04) in one file written by src/build_cases.py. The file is
 # git-ignored (Electricity Maps data). Demand charge + fixed fees: post-processing.
 - stages: S1
   hubs: ZH

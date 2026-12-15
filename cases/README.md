@@ -23,4 +23,4 @@ Rules:
 | Case | What it is | Status |
 |---|---|---|
 | `_smoke` | Unmodified ehubx `small_demo`; checks the installation | works |
-| `01_noDC_test` | Zurich, S1 office, one hub, no DC; placeholder costs (HEATWISE D7.2). Plumbing test only (brief 03, D-016 to D-018). Profiles: `python src/build_01_noDC_test.py` | not run yet |
+| `01_noDC_test` | Zurich, S1 office, one hub, no DC; placeholder costs (HEATWISE D7.2). Plumbing test only (brief 03, D-016 to D-018). Profiles: `python src/build_cases.py 01_noDC_test` | not run yet |

@@ -426,3 +426,8 @@ date · spec implemented (`docs/formulation/inputs|model/<file>.tex`, or "no spe
 - **Tested:** `python -m py_compile` only. Nothing run in the cloud (Bea runs prep and the solve locally).
 - **Open issues:** HP_air cap_max 126 kW = S1 design heating load, so with the booster's MT draw it can bind in the design-limit hours (the build script prints a warning); PV area 400 m² is the old NEST value, not the S1 roof; empty network YAMLs and the combined price + CO2 import profile are untested in ehubx d436c9b.
 
+
+## 2026-12-15 · brief 05 (no spec) · first heat demand validation: S1 vs NEST SolAce (shapes only)
+- **Changed:** new `src/validate_heat_demand.py`. Reads the measured NEST SolAce heating power (Heer et al. 2024, figshare 24551971; local time → UTC, 1-min → hourly, hours with < 45 readings dropped, repeated DST hour dropped) and the spec 01 S1 Zurich space heating; divides each by its own Oct–Apr mean and computes D-020 (b) energy signature, (c) PAR + load duration, (d) mean week (weekend/weekday ratio, descriptive). Figure `figures/05_validation/S1_vs_nest_solace.png`. `data/raw/nest/` git-ignored (no licence on the record).
+- **Tested:** model side on the real inputs; NEST side on synthetic files only (figshare not reachable from the cloud). `pytest tests/test_prep.py` (46 passed). Model S1 Zurich: PAR 7.1, weekend/weekday 0.28, heat > 0 in 26 % of Oct–Apr hours.
+- **Open issues:** heating season Oct–Apr is a proposal (to confirm); no quantitative shape measure (not decided); level (a) not compared with this source (SolAce ~103 m² research unit).

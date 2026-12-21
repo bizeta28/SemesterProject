@@ -31,3 +31,6 @@ docs/formulation/**/*.fls
 docs/formulation/**/*.out
 docs/formulation/**/*.synctex.gz
 docs/formulation/**/*.toc
+
+# NEST open data (brief 05): no licence on the figshare record, research use only. Local only.
+data/raw/nest/
